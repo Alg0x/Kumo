@@ -8,12 +8,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +33,7 @@ import com.kumo.player.ui.theme.KumoTheme
 import com.kumo.player.viewmodel.LibraryViewModel
 import com.kumo.player.viewmodel.ThemeViewModel
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -42,10 +42,19 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_VIDEO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
+        val requiredPermissions = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            else -> {
+                arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            }
         }
 
         setContent {
@@ -71,21 +80,22 @@ class MainActivity : ComponentActivity() {
             KumoTheme(darkTheme = isDarkTheme) {
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var hasPermission by remember {
-                    mutableStateOf(isPermissionGranted(requiredPermission))
+                    mutableStateOf(arePermissionsGranted(requiredPermissions))
                 }
                 var hasRequestedOnce by remember { mutableStateOf(false) }
 
                 val permissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission()
-                ) { granted ->
+                    contract = ActivityResultContracts.RequestMultiplePermissions()
+                ) { results ->
                     hasRequestedOnce = true
-                    hasPermission = granted || isPermissionGranted(requiredPermission)
+                    hasPermission = results.values.all { it } ||
+                        arePermissionsGranted(requiredPermissions)
                 }
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            hasPermission = isPermissionGranted(requiredPermission)
+                            hasPermission = arePermissionsGranted(requiredPermissions)
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -105,10 +115,9 @@ class MainActivity : ComponentActivity() {
                         onToggleTheme = themeViewModel::toggleTheme
                     )
                 } else {
-                    val showRationale = ActivityCompat.shouldShowRequestPermissionRationale(
-                        this,
-                        requiredPermission
-                    )
+                    val showRationale = requiredPermissions.any { permission ->
+                        ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
+                    }
                     val permanentlyDenied = hasRequestedOnce && !showRationale
 
                     PermissionScreen(
@@ -116,7 +125,7 @@ class MainActivity : ComponentActivity() {
                         isDarkTheme = isDarkTheme,
                         onToggleTheme = themeViewModel::toggleTheme,
                         onRequestPermission = {
-                            permissionLauncher.launch(requiredPermission)
+                            permissionLauncher.launch(requiredPermissions)
                         },
                         onOpenAppSettings = {
                             val intent = Intent(
@@ -131,8 +140,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isPermissionGranted(permission: String): Boolean {
-        return ContextCompat.checkSelfPermission(this, permission) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun arePermissionsGranted(permissions: Array<String>): Boolean {
+        return permissions.all { permission ->
+            ContextCompat.checkSelfPermission(this, permission) ==
+                PackageManager.PERMISSION_GRANTED
+        }
     }
 }

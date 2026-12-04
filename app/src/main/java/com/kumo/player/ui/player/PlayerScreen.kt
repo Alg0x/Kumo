@@ -40,7 +40,8 @@ fun PlayerScreen(
     videos: List<VideoItem>,
     initialIndex: Int,
     viewModel: PlayerViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") isSecureMode: Boolean = false
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }

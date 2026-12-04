@@ -5,7 +5,7 @@
 <h1 align="center">Kumo</h1>
 
 <p align="center">
-  Minimalist, high-performance, 100% open-source local video player for Android.<br />
+  Minimalist, high-performance, 100% open-source local video player &amp; media file manager for Android.<br />
   Built with <strong>Kotlin</strong>, <strong>Jetpack Compose (Material 3)</strong>, and <strong>AndroidX Media3 (ExoPlayer)</strong>.
 </p>
 
@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.0.0`):** [Kumo-v1.0.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.0.0/Kumo-v1.0.0.apk)
+- **Direct download (`v1.1.0`):** [Kumo-v1.1.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.1.0/Kumo-v1.1.0.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -27,10 +27,14 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - Instant **Light / Dark mode toggle** persisted across sessions (`SharedPreferences`), featuring true `#000000` AMOLED dark mode and soft `#FFF9FB` light mode.
   - Adaptive launcher icon with minimalist monoline flamingo artwork.
 
-- **Local File Explorer (`MediaStore`)**
+- **Interactive Library & Media File Manager (`MediaStore` + Scoped Storage)**
   - Scans internal storage and mounted SD cards, grouping videos by folder.
-  - Displays video thumbnails, duration, resolution (`width×height`), file size, and file name.
-  - Modern runtime permission handling: `READ_MEDIA_VIDEO` on Android 13+ (API 33+) and `READ_EXTERNAL_STORAGE` on older versions.
+  - **List & Grid (1–4 columns) with Pinch-to-Zoom:** Smooth two-finger pinch-to-zoom gesture (plus quick toolbar toggle) with haptic feedback and animated item reordering (`animateItem()`).
+  - **Sorting & Inline Search:** Sort by *Name*, *Date*, *Duration*, or *Size* (Ascending/Descending) and filter folders or videos in real time.
+  - **Multi-Selection & Batch Operations:** Long-press to select items, *Select All / Clear*, total size counter, and floating contextual dock (**Move · Vault · Trash**).
+  - **Move to Folders:** Move selected videos to existing folders or create new folders under `Movies/` with progress tracking and automatic rollback if cancelled.
+  - **Temporary Trash:** Soft-delete videos to Trash (`MediaStore` Trash on Android 11+, private `noBackupFilesDir/kumo_trash` with 30-day expiry on Android 7–10) with **Restore** and **Empty Trash**.
+  - **Private Vault with Biometric Lock:** Hide sensitive videos inside `noBackupFilesDir/kumo_vault` (excluded from backups and hidden from gallery scanners via `.nomedia`), protected by `BiometricPrompt` (`BIOMETRIC_STRONG` / device credential), `FLAG_SECURE` screenshot protection, auto-lock on `ON_STOP`, and an optional **Discreet Mode** (long-press the Kumo flamingo logo to open).
 
 - **Edge-to-Edge Playback**
   - Full-screen immersive playback hiding system bars via `WindowInsetsControllerCompat`.
@@ -67,19 +71,20 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 - **Language:** Kotlin 2.0
 - **Architecture:** MVVM with `StateFlow` and Kotlin Coroutines
 - **UI:** Jetpack Compose + Material 3 + Navigation Compose
+- **Security:** AndroidX Biometric (`biometric:1.1.0`) + `FLAG_SECURE` + `noBackupFilesDir`
 - **Media Engine:** AndroidX Media3 (`media3-exoplayer`, `media3-ui`, `media3-common`)
 - **Thumbnails:** Coil + `coil-video` (Apache 2.0)
 
 ```text
 app/src/main/java/com/kumo/player/
 ├── data/
-│   ├── model/        # VideoItem, VideoFolder
-│   ├── preferences/  # ThemePreferences
-│   └── repository/   # MediaStoreVideoRepository
-├── player/           # KumoPlayerController, SubtitleResolver, PlaybackModels
-├── viewmodel/        # LibraryViewModel, PlayerViewModel, ThemeViewModel
+│   ├── model/        # VideoItem, VideoFolder, LibraryModels
+│   ├── preferences/  # ThemePreferences, LibraryPreferences
+│   └── repository/   # MediaStoreVideoRepository, MediaFileOperationsRepository, VaultRepository
+├── player/           # KumoPlayerController, SubtitleResolver, BiometricAuthHelper, PlaybackModels
+├── viewmodel/        # LibraryViewModel, PlayerViewModel, ThemeViewModel, TrashViewModel, VaultViewModel
 └── ui/
-    ├── library/      # PermissionScreen, FolderListScreen, VideoListScreen
+    ├── library/      # PermissionScreen, FolderListScreen, VideoListScreen, TrashScreen, VaultScreen
     ├── navigation/   # KumoNavHost
     ├── player/       # PlayerScreen, PlayerHudOverlay, GestureOverlay, SystemUiUtils
     └── theme/        # Pink Light/Dark Color schemes, Typography, Theme
