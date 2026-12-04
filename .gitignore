@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+app/build/
+*/build/
+
+# Local configuration
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing / Secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Kotlin / Java
+*.hprof
+hs_err_pid*
