@@ -4,12 +4,18 @@ import android.app.Application
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kumo.player.data.model.ALL_VIDEOS_BUCKET_ID
 import com.kumo.player.data.model.BatchOperationProgress
 import com.kumo.player.data.model.PendingSystemAction
+import com.kumo.player.data.model.VideoDateSection
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.computePinchColumns
+import com.kumo.player.data.model.filterVideos
+import com.kumo.player.data.model.filterVideosByQuickFilter
+import com.kumo.player.data.model.groupVideosByDateSection
 import com.kumo.player.data.model.sortVideos
 import com.kumo.player.data.preferences.LibraryPreferences
 import com.kumo.player.data.repository.HideToVaultResult
@@ -17,6 +23,7 @@ import com.kumo.player.data.repository.MediaFileOperationsRepository
 import com.kumo.player.data.repository.MediaStoreVideoRepository
 import com.kumo.player.data.repository.MoveVideosResult
 import com.kumo.player.data.repository.VaultRepository
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +33,11 @@ import kotlinx.coroutines.launch
 data class LibraryUiState(
     val isLoading: Boolean = false,
     val folders: List<VideoFolder> = emptyList(),
+    val allVideos: List<VideoItem> = emptyList(),
+    val quickFilter: VideoQuickFilter = VideoQuickFilter.ALL,
+    val displayedAllVideos: List<VideoItem> = emptyList(),
+    val groupedAllVideos: List<VideoDateSection> = emptyList(),
+    val trashCount: Int = 0,
     val errorMessage: String? = null,
     val gridColumns: Int = 1,
     val sortOption: VideoSortOption = VideoSortOption.NAME,
@@ -62,24 +74,34 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun refreshVideos() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching {
-                repository.getVideoFolders()
-            }.onSuccess { folders ->
+            val foldersDeferred = async { runCatching { repository.getVideoFolders() } }
+            val trashDeferred = async { runCatching { fileOpsRepository.loadTrashedVideos().size } }
+
+            val foldersResult = foldersDeferred.await()
+            val trashCount = trashDeferred.await().getOrDefault(_uiState.value.trashCount)
+
+            foldersResult.onSuccess { folders ->
                 _uiState.update { state ->
-                    val validIds = folders.flatMap { f -> f.videos.map { it.id } }.toSet()
+                    val allVideos = folders.flatMap { it.videos }.distinctBy { it.id }
+                    val validIds = allVideos.map { it.id }.toSet()
                     val filteredSelected = state.selectedVideoIds.intersect(validIds)
-                    state.copy(
-                        isLoading = false,
-                        folders = folders,
-                        errorMessage = null,
-                        selectedVideoIds = filteredSelected,
-                        selectedTotalBytes = computeSelectedBytes(folders, filteredSelected)
+                    applyAllVideosTransforms(
+                        state.copy(
+                            isLoading = false,
+                            folders = folders,
+                            allVideos = allVideos,
+                            trashCount = trashCount,
+                            errorMessage = null,
+                            selectedVideoIds = filteredSelected,
+                            selectedTotalBytes = computeSelectedBytes(allVideos, filteredSelected)
+                        )
                     )
                 }
             }.onFailure { throwable ->
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        trashCount = trashCount,
                         errorMessage = throwable.localizedMessage ?: "Error al escanear videos"
                     )
                 }
@@ -87,13 +109,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshTrashCount() {
+        viewModelScope.launch {
+            val count = runCatching { fileOpsRepository.loadTrashedVideos().size }
+                .getOrNull() ?: return@launch
+            _uiState.update { it.copy(trashCount = count) }
+        }
+    }
+
     fun refreshSettings() {
-        _uiState.update {
-            it.copy(
-                gridColumns = preferences.getGridColumns(),
-                sortOption = preferences.getSortOption(),
-                sortAscending = preferences.isSortAscending(),
-                vaultDiscreetMode = preferences.isVaultDiscreetMode()
+        _uiState.update { state ->
+            applyAllVideosTransforms(
+                state.copy(
+                    gridColumns = preferences.getGridColumns(),
+                    sortOption = preferences.getSortOption(),
+                    sortAscending = preferences.isSortAscending(),
+                    vaultDiscreetMode = preferences.isVaultDiscreetMode()
+                )
             )
         }
     }
@@ -106,6 +138,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val folder = getFolderById(bucketId) ?: return emptyList()
         val state = _uiState.value
         return sortVideos(folder.videos, state.sortOption, state.sortAscending)
+    }
+
+    fun getPlaylistForBucket(bucketId: String): List<VideoItem> {
+        return if (bucketId == ALL_VIDEOS_BUCKET_ID) {
+            _uiState.value.displayedAllVideos
+        } else {
+            getSortedVideosInFolder(bucketId)
+        }
     }
 
     fun setGridColumns(columns: Int) {
@@ -125,13 +165,23 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun setSort(option: VideoSortOption, ascending: Boolean) {
         preferences.setSortOption(option)
         preferences.setSortAscending(ascending)
-        _uiState.update {
-            it.copy(sortOption = option, sortAscending = ascending)
+        _uiState.update { state ->
+            applyAllVideosTransforms(
+                state.copy(sortOption = option, sortAscending = ascending)
+            )
+        }
+    }
+
+    fun setQuickFilter(filter: VideoQuickFilter) {
+        _uiState.update { state ->
+            applyAllVideosTransforms(state.copy(quickFilter = filter))
         }
     }
 
     fun setSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { state ->
+            applyAllVideosTransforms(state.copy(searchQuery = query))
+        }
     }
 
     fun toggleVideoSelection(videoId: Long) {
@@ -143,7 +193,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
             state.copy(
                 selectedVideoIds = next,
-                selectedTotalBytes = computeSelectedBytes(state.folders, next)
+                selectedTotalBytes = computeSelectedBytes(state.allVideos, next)
             )
         }
     }
@@ -160,7 +210,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
             state.copy(
                 selectedVideoIds = next,
-                selectedTotalBytes = computeSelectedBytes(state.folders, next)
+                selectedTotalBytes = computeSelectedBytes(state.allVideos, next)
             )
         }
     }
@@ -176,7 +226,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         targetFolder: VideoFolder?,
         newFolderName: String?
     ) {
-        val selectedVideos = resolveSelectedVideosInFolder(bucketId)
+        val selectedVideos = resolveSelectedVideosInBucket(bucketId)
         if (selectedVideos.isEmpty()) return
 
         viewModelScope.launch {
@@ -251,7 +301,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun requestTrashSelected(bucketId: String) {
-        val selectedVideos = resolveSelectedVideosInFolder(bucketId)
+        val selectedVideos = resolveSelectedVideosInBucket(bucketId)
         if (selectedVideos.isEmpty()) return
 
         viewModelScope.launch {
@@ -318,7 +368,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun requestHideSelectedToVault(bucketId: String) {
-        val selectedVideos = resolveSelectedVideosInFolder(bucketId)
+        val selectedVideos = resolveSelectedVideosInBucket(bucketId)
         if (selectedVideos.isEmpty()) return
 
         viewModelScope.launch {
@@ -408,22 +458,39 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(snackbarMessage = null) }
     }
 
-    private fun resolveSelectedVideosInFolder(bucketId: String): List<VideoItem> {
+    private fun applyAllVideosTransforms(state: LibraryUiState): LibraryUiState {
+        val searched = filterVideos(state.allVideos, state.searchQuery)
+        val quickFiltered = filterVideosByQuickFilter(searched, state.quickFilter)
+        val sorted = sortVideos(quickFiltered, state.sortOption, state.sortAscending)
+        val grouped = if (state.sortOption == VideoSortOption.DATE) {
+            groupVideosByDateSection(sorted)
+        } else {
+            emptyList()
+        }
+        return state.copy(
+            displayedAllVideos = sorted,
+            groupedAllVideos = grouped
+        )
+    }
+
+    private fun resolveSelectedVideosInBucket(bucketId: String): List<VideoItem> {
         val selectedIds = _uiState.value.selectedVideoIds
-        val folderVideos = getFolderById(bucketId)?.videos.orEmpty()
-        return folderVideos.filter { it.id in selectedIds }
+        val sourceVideos = if (bucketId == ALL_VIDEOS_BUCKET_ID) {
+            _uiState.value.allVideos
+        } else {
+            getFolderById(bucketId)?.videos.orEmpty()
+        }
+        return sourceVideos.filter { it.id in selectedIds }
     }
 
     private fun computeSelectedBytes(
-        folders: List<VideoFolder>,
+        allVideos: List<VideoItem>,
         selectedIds: Set<Long>
     ): Long {
         if (selectedIds.isEmpty()) return 0L
-        return folders
+        return allVideos
             .asSequence()
-            .flatMap { it.videos.asSequence() }
             .filter { it.id in selectedIds }
-            .distinctBy { it.id }
             .sumOf { it.sizeBytes.coerceAtLeast(0L) }
     }
 }

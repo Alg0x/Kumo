@@ -115,7 +115,9 @@ fun TrashScreen(
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
-        if (msg.contains("restaurado", ignoreCase = true)) {
+        if (msg.contains("restaurado", ignoreCase = true) ||
+            msg.contains("eliminado", ignoreCase = true)
+        ) {
             onLibraryChanged()
         }
         trashViewModel.consumeSnackbarMessage()

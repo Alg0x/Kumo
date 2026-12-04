@@ -2,15 +2,20 @@ package com.kumo.player
 
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.computePinchColumns
 import com.kumo.player.data.model.filterFolders
 import com.kumo.player.data.model.filterVideos
+import com.kumo.player.data.model.filterVideosByQuickFilter
+import com.kumo.player.data.model.groupVideosByDateSection
 import com.kumo.player.data.model.sanitizeFolderName
 import com.kumo.player.data.model.sortVideos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Calendar
+import java.util.Locale
 
 class LibraryOperationsTest {
 
@@ -19,6 +24,8 @@ class LibraryOperationsTest {
         displayName: String,
         title: String = displayName.substringBeforeLast('.'),
         durationMs: Long = 10_000L,
+        width: Int = 1920,
+        height: Int = 1080,
         sizeBytes: Long = 1_000L,
         dateModified: Long = 100L
     ): VideoItem = VideoItem(
@@ -27,8 +34,8 @@ class LibraryOperationsTest {
         displayName = displayName,
         contentUriString = "content://media/external/video/media/$id",
         durationMs = durationMs,
-        width = 1920,
-        height = 1080,
+        width = width,
+        height = height,
         sizeBytes = sizeBytes,
         bucketId = "bucket_1",
         bucketName = "Movies",
@@ -98,22 +105,18 @@ class LibraryOperationsTest {
 
     @Test
     fun computePinchColumns_respectsHysteresisAndBounds() {
-        // Hysteresis neutral zone keeps current columns
         assertEquals(2, computePinchColumns(2, 1.0f))
         assertEquals(2, computePinchColumns(2, 1.24f))
         assertEquals(2, computePinchColumns(2, 0.79f))
 
-        // Pinch out (>= 1.25f) reduces columns (larger cards), clamped at 1
         assertEquals(1, computePinchColumns(2, 1.25f))
         assertEquals(1, computePinchColumns(1, 1.50f))
         assertEquals(3, computePinchColumns(4, 1.30f))
 
-        // Pinch in (<= 0.78f) increases columns (smaller cards), clamped at 4
         assertEquals(3, computePinchColumns(2, 0.78f))
         assertEquals(4, computePinchColumns(3, 0.50f))
         assertEquals(4, computePinchColumns(4, 0.60f))
 
-        // Input out of range still clamps to 1..4
         assertEquals(1, computePinchColumns(0, 1.0f))
         assertEquals(4, computePinchColumns(9, 1.0f))
     }
@@ -139,5 +142,90 @@ class LibraryOperationsTest {
         assertEquals(listOf(f1), filterFolders(folders, "descar"))
         assertEquals(listOf(f2), filterFolders(folders, "CÁMARA"))
         assertEquals(emptyList<VideoFolder>(), filterFolders(folders, "peliculas"))
+    }
+
+    @Test
+    fun filterVideosByQuickFilter_handlesRecentHd4kAndLong5m() {
+        val nowMs = 1_765_000_000_000L // ~2025-12-06
+        val twoDaysAgoSec = (nowMs - 2L * 86_400_000L) / 1000L
+        val twentyDaysAgoMs = nowMs - 20L * 86_400_000L
+
+        val recentShortSd = sampleVideo(
+            id = 1L,
+            displayName = "clip.mp4",
+            durationMs = 45_000L,
+            width = 854,
+            height = 480,
+            dateModified = twoDaysAgoSec
+        )
+        val oldLong4k = sampleVideo(
+            id = 2L,
+            displayName = "movie_4k.mp4",
+            durationMs = 420_000L,
+            width = 3840,
+            height = 2160,
+            dateModified = twentyDaysAgoMs
+        )
+        val oldHdPortrait = sampleVideo(
+            id = 3L,
+            displayName = "vertical_hd.mp4",
+            durationMs = 299_999L,
+            width = 720,
+            height = 1280,
+            dateModified = twentyDaysAgoMs
+        )
+        val all = listOf(recentShortSd, oldLong4k, oldHdPortrait)
+
+        assertEquals(all, filterVideosByQuickFilter(all, VideoQuickFilter.ALL, nowMs))
+        assertEquals(listOf(recentShortSd), filterVideosByQuickFilter(all, VideoQuickFilter.RECENT, nowMs))
+        assertEquals(
+            listOf(oldLong4k, oldHdPortrait),
+            filterVideosByQuickFilter(all, VideoQuickFilter.HD_4K, nowMs)
+        )
+        assertEquals(listOf(oldLong4k), filterVideosByQuickFilter(all, VideoQuickFilter.LONG_5M, nowMs))
+    }
+
+    @Test
+    fun groupVideosByDateSection_groupsTodayYesterdayThisWeekAndMonthYear() {
+        val locale = Locale("es", "ES")
+        val cal = Calendar.getInstance(locale).apply {
+            set(2026, Calendar.DECEMBER, 4, 15, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMs = cal.timeInMillis
+
+        val todayMs = nowMs - 3_600_000L
+        val yesterdaySec = (nowMs - 24L * 3_600_000L) / 1000L
+        val threeDaysAgoMs = nowMs - 3L * 86_400_000L
+        val octCal = Calendar.getInstance(locale).apply {
+            set(2026, Calendar.OCTOBER, 12, 12, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val vToday = sampleVideo(1L, "today.mp4", dateModified = todayMs)
+        val vYesterday = sampleVideo(2L, "yesterday.mp4", dateModified = yesterdaySec)
+        val vWeek = sampleVideo(3L, "week.mp4", dateModified = threeDaysAgoMs)
+        val vOlder = sampleVideo(4L, "october.mp4", dateModified = octCal.timeInMillis)
+
+        val sections = groupVideosByDateSection(
+            videos = listOf(vToday, vYesterday, vWeek, vOlder),
+            nowEpochMs = nowMs,
+            locale = locale
+        )
+
+        assertEquals(4, sections.size)
+        assertEquals("Hoy", sections[0].title)
+        assertEquals(listOf(vToday), sections[0].videos)
+        assertEquals("Ayer", sections[1].title)
+        assertEquals(listOf(vYesterday), sections[1].videos)
+        assertEquals("Esta semana", sections[2].title)
+        assertEquals(listOf(vWeek), sections[2].videos)
+        assertTrueOrEqualsMonth(sections[3].title)
+        assertEquals(listOf(vOlder), sections[3].videos)
+    }
+
+    private fun assertTrueOrEqualsMonth(title: String) {
+        // Spanish locale month-year formatted and capitalized: e.g. "Octubre 2026"
+        assertEquals("Octubre 2026", title)
     }
 }

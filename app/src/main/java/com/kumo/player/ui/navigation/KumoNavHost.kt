@@ -2,6 +2,9 @@ package com.kumo.player.ui.navigation
 
 import android.net.Uri
 import android.view.WindowManager
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +25,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kumo.player.data.model.VaultVideoItem
-import com.kumo.player.ui.library.FolderListScreen
+import com.kumo.player.ui.library.HomeScreen
 import com.kumo.player.ui.library.TrashScreen
 import com.kumo.player.ui.library.VaultScreen
 import com.kumo.player.ui.library.VideoListScreen
@@ -34,7 +37,7 @@ import com.kumo.player.viewmodel.TrashViewModel
 import com.kumo.player.viewmodel.VaultViewModel
 
 private object Routes {
-    const val FOLDERS = "folders"
+    const val HOME = "home"
     const val VIDEOS = "videos/{bucketId}"
     const val PLAYER = "player/{bucketId}/{videoIndex}"
     const val TRASH = "trash"
@@ -97,15 +100,18 @@ fun KumoNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = Routes.FOLDERS
+        startDestination = Routes.HOME
     ) {
-        composable(Routes.FOLDERS) {
-            FolderListScreen(
+        composable(Routes.HOME) {
+            HomeScreen(
                 libraryViewModel = libraryViewModel,
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 onFolderClick = { folder ->
                     navController.navigate(Routes.videos(folder.bucketId))
+                },
+                onVideoClick = { bucketId, index ->
+                    navController.navigate(Routes.player(bucketId, index))
                 },
                 onOpenTrash = {
                     navController.navigate(Routes.TRASH)
@@ -141,12 +147,16 @@ fun KumoNavHost(
             arguments = listOf(
                 navArgument("bucketId") { type = NavType.StringType },
                 navArgument("videoIndex") { type = NavType.IntType }
-            )
+            ),
+            enterTransition = { fadeIn() + scaleIn(initialScale = 0.96f) },
+            exitTransition = { fadeOut() },
+            popEnterTransition = { fadeIn() },
+            popExitTransition = { fadeOut() }
         ) { backStackEntry ->
             val encodedBucketId = backStackEntry.arguments?.getString("bucketId").orEmpty()
             val bucketId = Uri.decode(encodedBucketId)
             val videoIndex = backStackEntry.arguments?.getInt("videoIndex") ?: 0
-            val videos = libraryViewModel.getSortedVideosInFolder(bucketId)
+            val videos = libraryViewModel.getPlaylistForBucket(bucketId)
             val playerViewModel: PlayerViewModel = viewModel()
 
             PlayerScreen(
@@ -186,10 +196,14 @@ fun KumoNavHost(
             route = Routes.VAULT_PLAYER,
             arguments = listOf(
                 navArgument("videoIndex") { type = NavType.IntType }
-            )
+            ),
+            enterTransition = { fadeIn() + scaleIn(initialScale = 0.96f) },
+            exitTransition = { fadeOut() },
+            popEnterTransition = { fadeIn() },
+            popExitTransition = { fadeOut() }
         ) { backStackEntry ->
             val vaultState by vaultViewModel.uiState.collectAsStateWithLifecycle()
-            if (vaultState.biometricEnabled && !vaultState.isUnlocked) {
+            if (vaultState.isAuthRequired && !vaultState.isUnlocked) {
                 LaunchedEffect(Unit) {
                     navController.popBackStack()
                 }
