@@ -63,13 +63,12 @@ import androidx.compose.ui.unit.dp
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.PlayerUiState
 import com.kumo.player.player.RepeatModeState
-import com.kumo.player.ui.theme.KumoAccent
+import com.kumo.player.ui.theme.DarkSurface
+import com.kumo.player.ui.theme.DarkSurfaceVariant
 import com.kumo.player.ui.theme.KumoHudScrim
-import com.kumo.player.ui.theme.KumoOnAccent
-import com.kumo.player.ui.theme.KumoSurface
-import com.kumo.player.ui.theme.KumoSurfaceElevated
-import com.kumo.player.ui.theme.KumoTextPrimary
-import com.kumo.player.ui.theme.KumoTextSecondary
+import com.kumo.player.ui.theme.KumoPlayerAccent
+import com.kumo.player.ui.theme.KumoPlayerTextPrimary
+import com.kumo.player.ui.theme.KumoPlayerTextSecondary
 
 @Composable
 fun PlayerHudOverlay(
@@ -108,7 +107,7 @@ fun PlayerHudOverlay(
                 onClick = onUnlockScreen,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = KumoHudScrim,
-                    contentColor = KumoAccent
+                    contentColor = KumoPlayerAccent
                 ),
                 modifier = Modifier.size(56.dp)
             ) {
@@ -145,14 +144,14 @@ fun PlayerHudOverlay(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Volver",
-                            tint = KumoTextPrimary
+                            tint = KumoPlayerTextPrimary
                         )
                     }
 
                     Text(
                         text = uiState.currentVideo?.displayName.orEmpty(),
                         style = MaterialTheme.typography.titleMedium,
-                        color = KumoTextPrimary,
+                        color = KumoPlayerTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -164,20 +163,28 @@ fun PlayerHudOverlay(
                             Text(
                                 text = "${uiState.playbackSpeed}x",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (uiState.playbackSpeed != 1.0f) KumoAccent else KumoTextPrimary
+                                color = if (uiState.playbackSpeed != 1.0f) {
+                                    KumoPlayerAccent
+                                } else {
+                                    KumoPlayerTextPrimary
+                                }
                             )
                         }
                         DropdownMenu(
                             expanded = showSpeedMenu,
                             onDismissRequest = { showSpeedMenu = false },
-                            containerColor = KumoSurface
+                            containerColor = DarkSurface
                         ) {
                             PlaybackUtils.SUPPORTED_SPEEDS.forEach { speed ->
                                 DropdownMenuItem(
                                     text = {
                                         Text(
                                             text = "${speed}x",
-                                            color = if (speed == uiState.playbackSpeed) KumoAccent else KumoTextPrimary
+                                            color = if (speed == uiState.playbackSpeed) {
+                                                KumoPlayerAccent
+                                            } else {
+                                                KumoPlayerTextPrimary
+                                            }
                                         )
                                     },
                                     onClick = {
@@ -199,7 +206,7 @@ fun PlayerHudOverlay(
                                 Icons.Rounded.ClosedCaptionDisabled
                             },
                             contentDescription = "Subtítulos",
-                            tint = if (hasSubAndEnabled) KumoAccent else KumoTextPrimary
+                            tint = if (hasSubAndEnabled) KumoPlayerAccent else KumoPlayerTextPrimary
                         )
                     }
 
@@ -208,7 +215,7 @@ fun PlayerHudOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = "Bloquear pantalla",
-                            tint = KumoTextPrimary
+                            tint = KumoPlayerTextPrimary
                         )
                     }
                 }
@@ -223,7 +230,7 @@ fun PlayerHudOverlay(
                         onClick = onPrevious,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = KumoHudScrim,
-                            contentColor = KumoTextPrimary
+                            contentColor = KumoPlayerTextPrimary
                         ),
                         modifier = Modifier.size(52.dp)
                     ) {
@@ -243,7 +250,7 @@ fun PlayerHudOverlay(
                     ) {
                         if (uiState.isBuffering) {
                             CircularProgressIndicator(
-                                color = KumoAccent,
+                                color = KumoPlayerAccent,
                                 modifier = Modifier.size(34.dp),
                                 strokeWidth = 3.dp
                             )
@@ -259,7 +266,7 @@ fun PlayerHudOverlay(
                                         Icons.Rounded.PlayArrow
                                     },
                                     contentDescription = if (uiState.isPlaying) "Pausar" else "Reproducir",
-                                    tint = KumoTextPrimary,
+                                    tint = KumoPlayerTextPrimary,
                                     modifier = Modifier.size(40.dp)
                                 )
                             }
@@ -270,7 +277,7 @@ fun PlayerHudOverlay(
                         onClick = onNext,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = KumoHudScrim,
-                            contentColor = KumoTextPrimary
+                            contentColor = KumoPlayerTextPrimary
                         ),
                         modifier = Modifier.size(52.dp)
                     ) {
@@ -305,7 +312,7 @@ fun PlayerHudOverlay(
                         Text(
                             text = PlaybackUtils.formatTime(uiState.currentPositionMs),
                             style = MaterialTheme.typography.labelSmall,
-                            color = KumoTextPrimary
+                            color = KumoPlayerTextPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Slider(
@@ -319,9 +326,9 @@ fun PlayerHudOverlay(
                             },
                             valueRange = 0f..safeDuration.toFloat(),
                             colors = SliderDefaults.colors(
-                                thumbColor = KumoAccent,
-                                activeTrackColor = KumoAccent,
-                                inactiveTrackColor = KumoSurfaceElevated
+                                thumbColor = KumoPlayerAccent,
+                                activeTrackColor = KumoPlayerAccent,
+                                inactiveTrackColor = DarkSurfaceVariant
                             ),
                             modifier = Modifier.weight(1f)
                         )
@@ -329,7 +336,7 @@ fun PlayerHudOverlay(
                         Text(
                             text = PlaybackUtils.formatTime(uiState.durationMs),
                             style = MaterialTheme.typography.labelSmall,
-                            color = KumoTextSecondary
+                            color = KumoPlayerTextSecondary
                         )
                     }
 
@@ -343,7 +350,11 @@ fun PlayerHudOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.Shuffle,
                                 contentDescription = "Modo aleatorio",
-                                tint = if (uiState.isShuffleEnabled) KumoAccent else KumoTextSecondary
+                                tint = if (uiState.isShuffleEnabled) {
+                                    KumoPlayerAccent
+                                } else {
+                                    KumoPlayerTextSecondary
+                                }
                             )
                         }
 
@@ -359,9 +370,9 @@ fun PlayerHudOverlay(
                                     Icons.Rounded.Repeat
                                 }
                                 val repeatTint = if (uiState.repeatMode == RepeatModeState.OFF) {
-                                    KumoTextSecondary
+                                    KumoPlayerTextSecondary
                                 } else {
-                                    KumoAccent
+                                    KumoPlayerAccent
                                 }
                                 Icon(
                                     imageVector = repeatIcon,
@@ -373,9 +384,9 @@ fun PlayerHudOverlay(
                                 text = uiState.repeatMode.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (uiState.repeatMode == RepeatModeState.OFF) {
-                                    KumoTextSecondary
+                                    KumoPlayerTextSecondary
                                 } else {
-                                    KumoAccent
+                                    KumoPlayerAccent
                                 }
                             )
                         }
@@ -389,7 +400,11 @@ fun PlayerHudOverlay(
                                 } else {
                                     "Cambiar a horizontal"
                                 },
-                                tint = if (uiState.isLandscape) KumoAccent else KumoTextPrimary
+                                tint = if (uiState.isLandscape) {
+                                    KumoPlayerAccent
+                                } else {
+                                    KumoPlayerTextPrimary
+                                }
                             )
                         }
                     }
@@ -401,11 +416,11 @@ fun PlayerHudOverlay(
     if (showSubtitleDialog) {
         AlertDialog(
             onDismissRequest = { showSubtitleDialog = false },
-            containerColor = KumoSurface,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     text = "Subtítulos (CC)",
-                    color = KumoTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -418,7 +433,7 @@ fun PlayerHudOverlay(
                         Text(
                             text = "Mostrar subtítulos",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = KumoTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Switch(
                             checked = uiState.subtitlesEnabled,
@@ -434,7 +449,7 @@ fun PlayerHudOverlay(
                     Text(
                         text = activeLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = KumoTextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Button(
@@ -443,8 +458,8 @@ fun PlayerHudOverlay(
                             onPickSubtitleFile()
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = KumoAccent,
-                            contentColor = KumoOnAccent
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {

@@ -1,6 +1,13 @@
-# Kumo
+<p align="center">
+  <img src="docs/kumo-logo.png" alt="Kumo Logo" width="110" />
+</p>
 
-**Kumo** is a minimalist, high-performance, 100% open-source local video player for Android, built with **Kotlin**, **Jetpack Compose (Material 3 AMOLED)**, and **AndroidX Media3 (ExoPlayer)**.
+<h1 align="center">Kumo</h1>
+
+<p align="center">
+  Minimalist, high-performance, 100% open-source local video player for Android.<br />
+  Built with <strong>Kotlin</strong>, <strong>Jetpack Compose (Material 3)</strong>, and <strong>AndroidX Media3 (ExoPlayer)</strong>.
+</p>
 
 Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
@@ -8,13 +15,17 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Features
 
+- **Minimalist Pink UI with Light & Dark Mode**
+  - Clean Material 3 interface with signature `#FF0066` flamingo branding and pink accent palette.
+  - Instant **Light / Dark mode toggle** persisted across sessions (`SharedPreferences`), featuring true `#000000` AMOLED dark mode and soft `#FFF9FB` light mode.
+  - Adaptive launcher icon with minimalist monoline flamingo artwork.
+
 - **Local File Explorer (`MediaStore`)**
   - Scans internal storage and mounted SD cards, grouping videos by folder.
   - Displays video thumbnails, duration, resolution (`width×height`), file size, and file name.
   - Modern runtime permission handling: `READ_MEDIA_VIDEO` on Android 13+ (API 33+) and `READ_EXTERNAL_STORAGE` on older versions.
 
-- **AMOLED Dark UI & Edge-to-Edge Playback**
-  - True `#000000` AMOLED dark theme by default.
+- **Edge-to-Edge Playback**
   - Full-screen immersive playback hiding system bars via `WindowInsetsControllerCompat`.
   - Auto-hiding HUD after 3 seconds of inactivity.
 
@@ -56,14 +67,15 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 app/src/main/java/com/kumo/player/
 ├── data/
 │   ├── model/        # VideoItem, VideoFolder
+│   ├── preferences/  # ThemePreferences
 │   └── repository/   # MediaStoreVideoRepository
 ├── player/           # KumoPlayerController, SubtitleResolver, PlaybackModels
-├── viewmodel/        # LibraryViewModel, PlayerViewModel
+├── viewmodel/        # LibraryViewModel, PlayerViewModel, ThemeViewModel
 └── ui/
     ├── library/      # PermissionScreen, FolderListScreen, VideoListScreen
     ├── navigation/   # KumoNavHost
     ├── player/       # PlayerScreen, PlayerHudOverlay, GestureOverlay, SystemUiUtils
-    └── theme/        # AMOLED Color, Typography, Theme
+    └── theme/        # Pink Light/Dark Color schemes, Typography, Theme
 ```
 
 ---

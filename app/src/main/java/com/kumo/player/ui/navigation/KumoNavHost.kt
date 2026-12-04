@@ -25,7 +25,11 @@ private object Routes {
 }
 
 @Composable
-fun KumoNavHost(libraryViewModel: LibraryViewModel) {
+fun KumoNavHost(
+    libraryViewModel: LibraryViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
     val navController = rememberNavController()
 
     NavHost(
@@ -35,6 +39,8 @@ fun KumoNavHost(libraryViewModel: LibraryViewModel) {
         composable(Routes.FOLDERS) {
             FolderListScreen(
                 libraryViewModel = libraryViewModel,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
                 onFolderClick = { folder ->
                     navController.navigate(Routes.videos(folder.bucketId))
                 }
@@ -52,6 +58,8 @@ fun KumoNavHost(libraryViewModel: LibraryViewModel) {
             VideoListScreen(
                 bucketId = bucketId,
                 libraryViewModel = libraryViewModel,
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
                 onBack = { navController.popBackStack() },
                 onVideoClick = { index ->
                     navController.navigate(Routes.player(bucketId, index))

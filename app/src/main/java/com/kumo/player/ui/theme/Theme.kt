@@ -2,28 +2,52 @@ package com.kumo.player.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val KumoAmoledColorScheme = darkColorScheme(
-    primary = KumoAccent,
-    onPrimary = KumoOnAccent,
-    secondary = KumoAccent,
-    onSecondary = KumoOnAccent,
-    background = AmoledBlack,
-    onBackground = KumoTextPrimary,
-    surface = KumoSurface,
-    onSurface = KumoTextPrimary,
-    surfaceVariant = KumoSurfaceElevated,
-    onSurfaceVariant = KumoTextSecondary,
-    outline = KumoBorder,
+private val KumoDarkColorScheme = darkColorScheme(
+    primary = DarkPrimary,
+    onPrimary = DarkOnPrimary,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+    secondary = DarkPrimary,
+    onSecondary = DarkOnPrimary,
+    background = DarkBackground,
+    onBackground = DarkTextPrimary,
+    surface = DarkSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorder,
     error = KumoError,
-    onError = AmoledBlack
+    onError = DarkOnPrimary
+)
+
+private val KumoLightColorScheme = lightColorScheme(
+    primary = LightPrimary,
+    onPrimary = LightOnPrimary,
+    primaryContainer = LightPrimaryContainer,
+    onPrimaryContainer = LightOnPrimaryContainer,
+    secondary = LightPrimary,
+    onSecondary = LightOnPrimary,
+    background = LightBackground,
+    onBackground = LightTextPrimary,
+    surface = LightSurface,
+    onSurface = LightTextPrimary,
+    surfaceVariant = LightSurfaceVariant,
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightBorder,
+    error = KumoError,
+    onError = LightOnPrimary
 )
 
 @Composable
-fun KumoTheme(content: @Composable () -> Unit) {
+fun KumoTheme(
+    darkTheme: Boolean = true,
+    content: @Composable () -> Unit
+) {
     MaterialTheme(
-        colorScheme = KumoAmoledColorScheme,
+        colorScheme = if (darkTheme) KumoDarkColorScheme else KumoLightColorScheme,
         typography = KumoTypography,
         content = content
     )

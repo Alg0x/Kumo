@@ -1,5 +1,6 @@
 package com.kumo.player.ui.library
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,48 +40,62 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.kumo.player.R
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.player.PlaybackUtils
-import com.kumo.player.ui.theme.AmoledBlack
-import com.kumo.player.ui.theme.KumoAccent
-import com.kumo.player.ui.theme.KumoBorder
-import com.kumo.player.ui.theme.KumoSurface
-import com.kumo.player.ui.theme.KumoSurfaceElevated
-import com.kumo.player.ui.theme.KumoTextSecondary
+import com.kumo.player.ui.theme.KumoBrandPink
 import com.kumo.player.viewmodel.LibraryViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderListScreen(
     libraryViewModel: LibraryViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onFolderClick: (VideoFolder) -> Unit
 ) {
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
-        containerColor = AmoledBlack,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(KumoBrandPink),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_kumo_logo),
+                                contentDescription = "Kumo",
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Kumo",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Local",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = KumoAccent
-                        )
                     }
                 },
                 actions = {
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = { libraryViewModel.refreshVideos() }) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
@@ -88,7 +105,7 @@ fun FolderListScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AmoledBlack
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -96,13 +113,13 @@ fun FolderListScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AmoledBlack)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
             when {
                 uiState.isLoading && uiState.folders.isEmpty() -> {
                     CircularProgressIndicator(
-                        color = KumoAccent,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -132,7 +149,7 @@ fun FolderListScreen(
                         Icon(
                             imageVector = Icons.Rounded.VideoLibrary,
                             contentDescription = null,
-                            tint = KumoTextSecondary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(56.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -145,14 +162,14 @@ fun FolderListScreen(
                         Text(
                             text = "Coloca videos en almacenamiento interno o SD y pulsa actualizar.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = KumoTextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
                 else -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(
@@ -179,9 +196,9 @@ private fun FolderCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KumoSurface)
-            .border(1.dp, KumoBorder, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -189,8 +206,8 @@ private fun FolderCard(
         Box(
             modifier = Modifier
                 .size(width = 88.dp, height = 56.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(KumoSurfaceElevated),
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             if (folder.thumbnailUri != null) {
@@ -204,7 +221,7 @@ private fun FolderCard(
                 Icon(
                     imageVector = Icons.Rounded.Folder,
                     contentDescription = null,
-                    tint = KumoAccent,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -216,20 +233,33 @@ private fun FolderCard(
             Text(
                 text = folder.name,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            val countLabel = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos"
-            val durationLabel = PlaybackUtils.formatTime(folder.totalDurationMs)
-            Text(
-                text = "$countLabel · $durationLabel",
-                style = MaterialTheme.typography.bodyMedium,
-                color = KumoTextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val countLabel = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos"
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+                Text(
+                    text = PlaybackUtils.formatTime(folder.totalDurationMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

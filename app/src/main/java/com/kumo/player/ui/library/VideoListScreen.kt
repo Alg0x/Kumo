@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,14 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.kumo.player.data.model.VideoItem
-import com.kumo.player.ui.theme.AmoledBlack
-import com.kumo.player.ui.theme.KumoAccent
-import com.kumo.player.ui.theme.KumoBorder
 import com.kumo.player.ui.theme.KumoHudScrim
-import com.kumo.player.ui.theme.KumoSurface
-import com.kumo.player.ui.theme.KumoSurfaceElevated
-import com.kumo.player.ui.theme.KumoTextPrimary
-import com.kumo.player.ui.theme.KumoTextSecondary
+import com.kumo.player.ui.theme.KumoPlayerTextPrimary
 import com.kumo.player.viewmodel.LibraryViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,6 +52,8 @@ import com.kumo.player.viewmodel.LibraryViewModel
 fun VideoListScreen(
     bucketId: String,
     libraryViewModel: LibraryViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onBack: () -> Unit,
     onVideoClick: (Int) -> Unit
 ) {
@@ -63,7 +62,7 @@ fun VideoListScreen(
     val videos = folder?.videos.orEmpty()
 
     Scaffold(
-        containerColor = AmoledBlack,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -71,7 +70,7 @@ fun VideoListScreen(
                         Text(
                             text = folder?.name ?: "Videos",
                             style = MaterialTheme.typography.titleLarge,
-                            color = KumoTextPrimary,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -79,7 +78,7 @@ fun VideoListScreen(
                             Text(
                                 text = if (videos.size == 1) "1 video" else "${videos.size} videos",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = KumoTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -89,12 +88,21 @@ fun VideoListScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Volver",
-                            tint = KumoTextPrimary
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = AmoledBlack
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -102,19 +110,19 @@ fun VideoListScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AmoledBlack)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
             if (videos.isEmpty()) {
                 Text(
                     text = "Esta carpeta no tiene videos disponibles.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = KumoTextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center)
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(
@@ -140,9 +148,9 @@ private fun VideoItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(KumoSurface)
-            .border(1.dp, KumoBorder, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -150,8 +158,8 @@ private fun VideoItemRow(
         Box(
             modifier = Modifier
                 .size(width = 120.dp, height = 72.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(KumoSurfaceElevated)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
                 model = video.contentUri,
@@ -159,22 +167,29 @@ private fun VideoItemRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = KumoTextPrimary.copy(alpha = 0.85f),
+            Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(26.dp)
-            )
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(KumoHudScrim),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = KumoPlayerTextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 text = video.formattedDuration,
                 style = MaterialTheme.typography.labelSmall,
-                color = KumoTextPrimary,
+                color = KumoPlayerTextPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(KumoHudScrim)
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             )
@@ -186,7 +201,7 @@ private fun VideoItemRow(
             Text(
                 text = video.displayName,
                 style = MaterialTheme.typography.titleMedium,
-                color = KumoTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -207,10 +222,10 @@ private fun MetadataChip(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = KumoAccent,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(KumoSurfaceElevated)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
     )
 }

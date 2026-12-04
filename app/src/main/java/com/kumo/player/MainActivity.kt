@@ -3,6 +3,7 @@ package com.kumo.player
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,25 +20,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kumo.player.ui.library.PermissionScreen
 import com.kumo.player.ui.navigation.KumoNavHost
 import com.kumo.player.ui.theme.KumoTheme
 import com.kumo.player.viewmodel.LibraryViewModel
+import com.kumo.player.viewmodel.ThemeViewModel
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.Black.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(Color.Black.toArgb())
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
 
@@ -48,7 +49,26 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            KumoTheme {
+            val themeViewModel: ThemeViewModel = viewModel()
+            val isDarkTheme by themeViewModel.isDarkTheme.collectAsStateWithLifecycle()
+
+            DisposableEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    }
+                )
+                onDispose {}
+            }
+
+            KumoTheme(darkTheme = isDarkTheme) {
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var hasPermission by remember {
                     mutableStateOf(isPermissionGranted(requiredPermission))
@@ -79,7 +99,11 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) {
                         libraryViewModel.refreshVideos()
                     }
-                    KumoNavHost(libraryViewModel = libraryViewModel)
+                    KumoNavHost(
+                        libraryViewModel = libraryViewModel,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = themeViewModel::toggleTheme
+                    )
                 } else {
                     val showRationale = ActivityCompat.shouldShowRequestPermissionRationale(
                         this,
@@ -89,6 +113,8 @@ class MainActivity : ComponentActivity() {
 
                     PermissionScreen(
                         permanentlyDenied = permanentlyDenied,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = themeViewModel::toggleTheme,
                         onRequestPermission = {
                             permissionLauncher.launch(requiredPermission)
                         },

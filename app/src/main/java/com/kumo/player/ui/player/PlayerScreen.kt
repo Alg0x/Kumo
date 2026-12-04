@@ -30,7 +30,7 @@ import androidx.media3.ui.PlayerView
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.ui.player.SystemUiUtils.findActivity
 import com.kumo.player.ui.theme.AmoledBlack
-import com.kumo.player.ui.theme.KumoTextPrimary
+import com.kumo.player.ui.theme.KumoPlayerTextPrimary
 import com.kumo.player.viewmodel.PlayerViewModel
 
 @OptIn(UnstableApi::class)
@@ -139,7 +139,7 @@ fun PlayerScreen(
         if (videos.isEmpty()) {
             Text(
                 text = "No se encontró el video seleccionado.",
-                color = KumoTextPrimary,
+                color = KumoPlayerTextPrimary,
                 modifier = Modifier.align(Alignment.Center)
             )
         } else {

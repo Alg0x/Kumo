@@ -42,10 +42,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kumo.player.player.GestureFeedback
 import com.kumo.player.player.GestureFeedbackType
-import com.kumo.player.ui.theme.KumoAccent
+import com.kumo.player.ui.theme.DarkSurfaceVariant
 import com.kumo.player.ui.theme.KumoHudScrim
-import com.kumo.player.ui.theme.KumoSurfaceElevated
-import com.kumo.player.ui.theme.KumoTextPrimary
+import com.kumo.player.ui.theme.KumoPlayerAccent
+import com.kumo.player.ui.theme.KumoPlayerTextPrimary
 
 private enum class DragSide {
     LEFT_BRIGHTNESS,
@@ -175,21 +175,21 @@ private fun GestureFeedbackPill(feedback: GestureFeedback) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = KumoAccent,
+            tint = KumoPlayerAccent,
             modifier = Modifier.size(32.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = feedback.label,
             style = MaterialTheme.typography.titleMedium,
-            color = KumoTextPrimary
+            color = KumoPlayerTextPrimary
         )
         if (feedback.progress != null) {
             Spacer(modifier = Modifier.height(8.dp))
             LinearProgressIndicator(
                 progress = { feedback.progress.coerceIn(0f, 1f) },
-                color = KumoAccent,
-                trackColor = KumoSurfaceElevated,
+                color = KumoPlayerAccent,
+                trackColor = DarkSurfaceVariant,
                 modifier = Modifier
                     .width(96.dp)
                     .height(4.dp)
