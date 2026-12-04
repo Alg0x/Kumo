@@ -1,0 +1,102 @@
+package com.kumo.player
+
+import androidx.media3.common.MimeTypes
+import com.kumo.player.data.model.VideoItem
+import com.kumo.player.player.PlaybackUtils
+import com.kumo.player.player.RepeatModeState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlaybackUtilsTest {
+
+    @Test
+    fun formatTime_formatsMinutesAndHoursCorrectly() {
+        assertEquals("00:00", PlaybackUtils.formatTime(0L))
+        assertEquals("00:09", PlaybackUtils.formatTime(9_000L))
+        assertEquals("01:05", PlaybackUtils.formatTime(65_000L))
+        assertEquals("1:01:01", PlaybackUtils.formatTime(3_661_000L))
+        assertEquals("00:00", PlaybackUtils.formatTime(-500L))
+    }
+
+    @Test
+    fun formatFileSize_formatsUnitsCorrectly() {
+        assertEquals("0 B", PlaybackUtils.formatFileSize(0L))
+        assertEquals("512 B", PlaybackUtils.formatFileSize(512L))
+        assertEquals("2 KB", PlaybackUtils.formatFileSize(2048L))
+        assertEquals("1.5 MB", PlaybackUtils.formatFileSize(1_572_864L))
+    }
+
+    @Test
+    fun repeatModeState_cyclesThroughAllThreeStates() {
+        assertEquals(RepeatModeState.ALL, RepeatModeState.OFF.next())
+        assertEquals(RepeatModeState.ONE, RepeatModeState.ALL.next())
+        assertEquals(RepeatModeState.OFF, RepeatModeState.ONE.next())
+    }
+
+    @Test
+    fun mimeTypeForSubtitleFileName_detectsSrtAndVtt() {
+        assertEquals(
+            MimeTypes.APPLICATION_SUBRIP,
+            PlaybackUtils.mimeTypeForSubtitleFileName("movie.SRT")
+        )
+        assertEquals(
+            MimeTypes.TEXT_VTT,
+            PlaybackUtils.mimeTypeForSubtitleFileName("episode_01.vtt")
+        )
+        assertNull(PlaybackUtils.mimeTypeForSubtitleFileName("notes.txt"))
+    }
+
+    @Test
+    fun clampBrightness_staysWithinValidWindowRange() {
+        assertEquals(0.01f, PlaybackUtils.clampBrightness(-0.5f), 0.0001f)
+        assertEquals(0.55f, PlaybackUtils.clampBrightness(0.55f), 0.0001f)
+        assertEquals(1.0f, PlaybackUtils.clampBrightness(1.8f), 0.0001f)
+    }
+
+    @Test
+    fun groupVideosIntoFolders_groupsAndSortsAlphabetically() {
+        val v1 = VideoItem(
+            id = 1L,
+            title = "zeta",
+            displayName = "zeta.mp4",
+            contentUriString = "content://media/external/video/media/1",
+            durationMs = 10_000L,
+            width = 1920,
+            height = 1080,
+            sizeBytes = 1000L,
+            bucketId = "b2",
+            bucketName = "Movies",
+            relativePath = "Movies/",
+            dataPath = null,
+            dateModified = 1L
+        )
+        val v2 = v1.copy(
+            id = 2L,
+            title = "alpha",
+            displayName = "alpha.mp4",
+            contentUriString = "content://media/external/video/media/2",
+            durationMs = 20_000L
+        )
+        val v3 = v1.copy(
+            id = 3L,
+            title = "clip",
+            displayName = "clip.mp4",
+            contentUriString = "content://media/external/video/media/3",
+            durationMs = 5_000L,
+            bucketId = "b1",
+            bucketName = "Camera",
+            relativePath = "DCIM/Camera/"
+        )
+
+        val folders = PlaybackUtils.groupVideosIntoFolders(listOf(v1, v2, v3))
+        assertEquals(2, folders.size)
+        assertEquals("Camera", folders[0].name)
+        assertEquals(1, folders[0].videoCount)
+        assertEquals("Movies", folders[1].name)
+        assertEquals(2, folders[1].videoCount)
+        assertEquals(30_000L, folders[1].totalDurationMs)
+        assertEquals("alpha.mp4", folders[1].videos[0].displayName)
+        assertEquals("zeta.mp4", folders[1].videos[1].displayName)
+    }
+}

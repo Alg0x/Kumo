@@ -1,0 +1,118 @@
+package com.kumo.player.player
+
+import android.net.Uri
+import androidx.media3.common.MimeTypes
+import com.kumo.player.data.model.VideoFolder
+import com.kumo.player.data.model.VideoItem
+import java.util.Locale
+
+enum class RepeatModeState(val label: String) {
+    OFF("Sin repetición"),
+    ALL("Repetir todo"),
+    ONE("Repetir actual");
+
+    fun next(): RepeatModeState = when (this) {
+        OFF -> ALL
+        ALL -> ONE
+        ONE -> OFF
+    }
+}
+
+enum class GestureFeedbackType {
+    BRIGHTNESS,
+    VOLUME,
+    SEEK_BACKWARD,
+    SEEK_FORWARD
+}
+
+data class GestureFeedback(
+    val type: GestureFeedbackType,
+    val label: String,
+    val progress: Float? = null,
+    val id: Long = System.nanoTime()
+)
+
+data class SubtitleTrackInfo(
+    val uri: Uri? = null,
+    val label: String,
+    val mimeType: String,
+    val isAutoDetected: Boolean
+)
+
+data class PlayerUiState(
+    val playlist: List<VideoItem> = emptyList(),
+    val currentIndex: Int = 0,
+    val currentVideo: VideoItem? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val currentPositionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val playbackSpeed: Float = 1.0f,
+    val isShuffleEnabled: Boolean = false,
+    val repeatMode: RepeatModeState = RepeatModeState.OFF,
+    val subtitlesEnabled: Boolean = true,
+    val activeSubtitle: SubtitleTrackInfo? = null,
+    val isHudVisible: Boolean = true,
+    val isLocked: Boolean = false,
+    val isUnlockButtonVisible: Boolean = false,
+    val isLandscape: Boolean = false,
+    val errorMessage: String? = null
+)
+
+object PlaybackUtils {
+
+    val SUPPORTED_SPEEDS: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+    fun formatTime(millis: Long): String {
+        val safeMs = millis.coerceAtLeast(0L)
+        val totalSeconds = safeMs / 1000L
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    fun formatFileSize(bytes: Long): String {
+        if (bytes <= 0L) return "0 B"
+        val kb = 1024.0
+        val mb = kb * 1024.0
+        val gb = mb * 1024.0
+        return when {
+            bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+            bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+            bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
+            else -> "$bytes B"
+        }
+    }
+
+    fun mimeTypeForSubtitleFileName(fileName: String): String? {
+        val normalized = fileName.trim().lowercase(Locale.US)
+        return when {
+            normalized.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+            normalized.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+            else -> null
+        }
+    }
+
+    fun clampBrightness(value: Float): Float = value.coerceIn(0.01f, 1.0f)
+
+    fun groupVideosIntoFolders(videos: List<VideoItem>): List<VideoFolder> {
+        return videos
+            .groupBy { it.bucketId }
+            .map { (bucketId, folderVideos) ->
+                val sortedVideos = folderVideos.sortedBy { it.displayName.lowercase(Locale.US) }
+                val folderName = sortedVideos.firstOrNull()?.bucketName ?: bucketId
+                VideoFolder(
+                    bucketId = bucketId,
+                    name = folderName,
+                    videos = sortedVideos,
+                    totalDurationMs = sortedVideos.sumOf { it.durationMs }
+                )
+            }
+            .sortedBy { it.name.lowercase(Locale.US) }
+    }
+}

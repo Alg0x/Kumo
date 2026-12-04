@@ -1,0 +1,448 @@
+package com.kumo.player.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import com.kumo.player.data.model.VideoItem
+import com.kumo.player.player.GestureFeedback
+import com.kumo.player.player.GestureFeedbackType
+import com.kumo.player.player.KumoPlayerController
+import com.kumo.player.player.PlaybackUtils
+import com.kumo.player.player.PlayerUiState
+import com.kumo.player.player.RepeatModeState
+import com.kumo.player.player.SubtitleResolver
+import com.kumo.player.player.SubtitleTrackInfo
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val controller = KumoPlayerController(application)
+    val exoPlayer: Player
+        get() = controller.exoPlayer
+
+    private val _uiState = MutableStateFlow(PlayerUiState())
+    val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _gestureFeedback = MutableStateFlow<GestureFeedback?>(null)
+    val gestureFeedback: StateFlow<GestureFeedback?> = _gestureFeedback.asStateFlow()
+
+    private var hudAutoHideJob: Job? = null
+    private var unlockAutoHideJob: Job? = null
+    private var gestureAutoHideJob: Job? = null
+    private var progressPollingJob: Job? = null
+    private var isUserScrubbing = false
+    private var isReleased = false
+    private var loadedPlaylistKey: String? = null
+
+    private val playerListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _uiState.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) {
+                startProgressPolling()
+                scheduleHudAutoHide()
+            } else {
+                progressPollingJob?.cancel()
+                hudAutoHideJob?.cancel()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val isBuffering = playbackState == Player.STATE_BUFFERING
+            val duration = controller.exoPlayer.duration.takeIf { it > 0L }
+                ?: _uiState.value.currentVideo?.durationMs
+                ?: 0L
+            _uiState.update {
+                it.copy(
+                    isBuffering = isBuffering,
+                    durationMs = duration,
+                    currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+                )
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            syncCurrentVideoFromPlayer()
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            syncCurrentVideoFromPlayer()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = error.localizedMessage ?: "No se pudo reproducir el video"
+                )
+            }
+        }
+    }
+
+    init {
+        controller.addListener(playerListener)
+    }
+
+    fun loadPlaylist(videos: List<VideoItem>, startIndex: Int, folderKey: String) {
+        if (videos.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, videos.lastIndex)
+        val requestKey = "$folderKey:${videos.size}:$safeIndex:${videos[safeIndex].id}"
+        if (loadedPlaylistKey == requestKey) return
+        loadedPlaylistKey = requestKey
+
+        val initialVideo = videos[safeIndex]
+        _uiState.update {
+            it.copy(
+                playlist = videos,
+                currentIndex = safeIndex,
+                currentVideo = initialVideo,
+                currentPositionMs = 0L,
+                durationMs = initialVideo.durationMs,
+                errorMessage = null,
+                isHudVisible = true
+            )
+        }
+
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val detectedSubtitles = mutableMapOf<Long, SubtitleTrackInfo>()
+            videos.forEach { video ->
+                SubtitleResolver.findMatchingSubtitle(context, video)?.let { sub ->
+                    detectedSubtitles[video.id] = sub
+                }
+            }
+
+            val currentState = _uiState.value
+            controller.setPlaylist(
+                videos = videos,
+                startIndex = safeIndex,
+                initialSubtitles = detectedSubtitles,
+                repeatModeState = currentState.repeatMode,
+                shuffleEnabled = currentState.isShuffleEnabled,
+                playbackSpeed = currentState.playbackSpeed,
+                subtitlesEnabled = currentState.subtitlesEnabled
+            )
+            _uiState.update {
+                it.copy(
+                    activeSubtitle = detectedSubtitles[initialVideo.id]
+                )
+            }
+            scheduleHudAutoHide()
+        }
+    }
+
+    fun togglePlayPause() {
+        controller.togglePlayPause()
+        onUserInteraction()
+    }
+
+    fun nextVideo() {
+        if (controller.next()) {
+            onUserInteraction()
+        }
+    }
+
+    fun previousVideo() {
+        if (controller.previous()) {
+            onUserInteraction()
+        }
+    }
+
+    fun onScrubStart() {
+        isUserScrubbing = true
+        hudAutoHideJob?.cancel()
+    }
+
+    fun onScrubChange(positionMs: Long) {
+        _uiState.update { it.copy(currentPositionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    fun onScrubFinish(positionMs: Long) {
+        isUserScrubbing = false
+        controller.seekTo(positionMs)
+        _uiState.update { it.copy(currentPositionMs = positionMs.coerceAtLeast(0L)) }
+        onUserInteraction()
+    }
+
+    fun seekBackward10s() {
+        controller.seekBackward10s()
+        _uiState.update {
+            it.copy(currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L))
+        }
+        showGestureFeedback(
+            type = GestureFeedbackType.SEEK_BACKWARD,
+            label = "-10s"
+        )
+    }
+
+    fun seekForward10s() {
+        controller.seekForward10s()
+        _uiState.update {
+            it.copy(currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L))
+        }
+        showGestureFeedback(
+            type = GestureFeedbackType.SEEK_FORWARD,
+            label = "+10s"
+        )
+    }
+
+    fun selectPlaybackSpeed(speed: Float) {
+        controller.setPlaybackSpeed(speed)
+        _uiState.update { it.copy(playbackSpeed = speed) }
+        onUserInteraction()
+    }
+
+    fun cyclePlaybackSpeed() {
+        val speeds = PlaybackUtils.SUPPORTED_SPEEDS
+        val currentIdx = speeds.indexOf(_uiState.value.playbackSpeed)
+        val nextSpeed = speeds[(currentIdx + 1) % speeds.size]
+        selectPlaybackSpeed(nextSpeed)
+    }
+
+    fun toggleShuffle() {
+        val nextShuffle = !_uiState.value.isShuffleEnabled
+        controller.setShuffleEnabled(nextShuffle)
+        _uiState.update { it.copy(isShuffleEnabled = nextShuffle) }
+        onUserInteraction()
+    }
+
+    fun cycleRepeatMode() {
+        val nextRepeat = _uiState.value.repeatMode.next()
+        controller.applyRepeatMode(nextRepeat)
+        _uiState.update { it.copy(repeatMode = nextRepeat) }
+        onUserInteraction()
+    }
+
+    fun toggleSubtitlesEnabled() {
+        val nextEnabled = !_uiState.value.subtitlesEnabled
+        controller.setSubtitlesEnabled(nextEnabled)
+        _uiState.update { it.copy(subtitlesEnabled = nextEnabled) }
+        onUserInteraction()
+    }
+
+    fun loadExternalSubtitle(uri: Uri): Boolean {
+        val context = getApplication<Application>()
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val displayName = SubtitleResolver.resolveDisplayName(context, uri)
+        val mimeType = SubtitleResolver.resolveSubtitleMimeType(context, uri, displayName)
+            ?: return false
+
+        val subtitle = SubtitleTrackInfo(
+            uri = uri,
+            label = displayName,
+            mimeType = mimeType,
+            isAutoDetected = false
+        )
+        val attached = controller.attachSubtitleToCurrentVideo(subtitle)
+        if (attached) {
+            _uiState.update {
+                it.copy(
+                    subtitlesEnabled = true,
+                    activeSubtitle = subtitle
+                )
+            }
+            onUserInteraction()
+        }
+        return attached
+    }
+
+    fun toggleHudVisibility() {
+        if (_uiState.value.isLocked) {
+            showUnlockButtonTemporarily()
+            return
+        }
+        val nextVisible = !_uiState.value.isHudVisible
+        _uiState.update { it.copy(isHudVisible = nextVisible) }
+        if (nextVisible) {
+            scheduleHudAutoHide()
+        } else {
+            hudAutoHideJob?.cancel()
+        }
+    }
+
+    fun onUserInteraction() {
+        if (_uiState.value.isLocked) {
+            showUnlockButtonTemporarily()
+            return
+        }
+        _uiState.update { it.copy(isHudVisible = true) }
+        scheduleHudAutoHide()
+    }
+
+    fun lockScreen() {
+        hudAutoHideJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLocked = true,
+                isHudVisible = false,
+                isUnlockButtonVisible = true
+            )
+        }
+        scheduleUnlockButtonAutoHide()
+    }
+
+    fun unlockScreen() {
+        unlockAutoHideJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLocked = false,
+                isUnlockButtonVisible = false,
+                isHudVisible = true
+            )
+        }
+        scheduleHudAutoHide()
+    }
+
+    fun toggleOrientation() {
+        _uiState.update { it.copy(isLandscape = !it.isLandscape) }
+        onUserInteraction()
+    }
+
+    fun showBrightnessFeedback(fraction: Float) {
+        val percent = (fraction * 100f).toInt().coerceIn(1, 100)
+        showGestureFeedback(
+            type = GestureFeedbackType.BRIGHTNESS,
+            label = "$percent%",
+            progress = fraction
+        )
+    }
+
+    fun showVolumeFeedback(fraction: Float) {
+        val percent = (fraction * 100f).toInt().coerceIn(0, 100)
+        showGestureFeedback(
+            type = GestureFeedbackType.VOLUME,
+            label = "$percent%",
+            progress = fraction
+        )
+    }
+
+    fun onHostPause() {
+        controller.pause()
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun releasePlayer() {
+        if (isReleased) return
+        isReleased = true
+        hudAutoHideJob?.cancel()
+        unlockAutoHideJob?.cancel()
+        gestureAutoHideJob?.cancel()
+        progressPollingJob?.cancel()
+        controller.removeListener(playerListener)
+        controller.release()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        releasePlayer()
+    }
+
+    private fun syncCurrentVideoFromPlayer() {
+        val index = controller.exoPlayer.currentMediaItemIndex
+        val playlist = _uiState.value.playlist
+        val video = playlist.getOrNull(index)
+        val duration = controller.exoPlayer.duration.takeIf { it > 0L }
+            ?: video?.durationMs
+            ?: 0L
+
+        _uiState.update {
+            it.copy(
+                currentIndex = index,
+                currentVideo = video,
+                durationMs = duration,
+                currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L),
+                activeSubtitle = video?.let { v -> controller.subtitleForVideo(v.id) }
+            )
+        }
+    }
+
+    private fun startProgressPolling() {
+        progressPollingJob?.cancel()
+        progressPollingJob = viewModelScope.launch {
+            while (isActive) {
+                if (!isUserScrubbing) {
+                    val pos = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val dur = controller.exoPlayer.duration.takeIf { it > 0L }
+                        ?: _uiState.value.durationMs
+                    _uiState.update {
+                        it.copy(
+                            currentPositionMs = pos,
+                            durationMs = dur
+                        )
+                    }
+                }
+                delay(PROGRESS_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun scheduleHudAutoHide() {
+        hudAutoHideJob?.cancel()
+        if (!_uiState.value.isPlaying || isUserScrubbing || _uiState.value.isLocked) return
+        hudAutoHideJob = viewModelScope.launch {
+            delay(HUD_AUTO_HIDE_MS)
+            if (_uiState.value.isPlaying && !isUserScrubbing && !_uiState.value.isLocked) {
+                _uiState.update { it.copy(isHudVisible = false) }
+            }
+        }
+    }
+
+    private fun showUnlockButtonTemporarily() {
+        _uiState.update { it.copy(isUnlockButtonVisible = true) }
+        scheduleUnlockButtonAutoHide()
+    }
+
+    private fun scheduleUnlockButtonAutoHide() {
+        unlockAutoHideJob?.cancel()
+        unlockAutoHideJob = viewModelScope.launch {
+            delay(HUD_AUTO_HIDE_MS)
+            if (_uiState.value.isLocked) {
+                _uiState.update { it.copy(isUnlockButtonVisible = false) }
+            }
+        }
+    }
+
+    private fun showGestureFeedback(
+        type: GestureFeedbackType,
+        label: String,
+        progress: Float? = null
+    ) {
+        _gestureFeedback.value = GestureFeedback(
+            type = type,
+            label = label,
+            progress = progress
+        )
+        gestureAutoHideJob?.cancel()
+        gestureAutoHideJob = viewModelScope.launch {
+            delay(GESTURE_FEEDBACK_DURATION_MS)
+            _gestureFeedback.value = null
+        }
+    }
+
+    companion object {
+        private const val HUD_AUTO_HIDE_MS = 3_000L
+        private const val GESTURE_FEEDBACK_DURATION_MS = 850L
+        private const val PROGRESS_POLL_INTERVAL_MS = 250L
+    }
+}

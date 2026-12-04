@@ -1,0 +1,462 @@
+package com.kumo.player.ui.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kumo.player.player.PlaybackUtils
+import com.kumo.player.player.PlayerUiState
+import com.kumo.player.player.RepeatModeState
+import com.kumo.player.ui.theme.KumoAccent
+import com.kumo.player.ui.theme.KumoHudScrim
+import com.kumo.player.ui.theme.KumoOnAccent
+import com.kumo.player.ui.theme.KumoSurface
+import com.kumo.player.ui.theme.KumoSurfaceElevated
+import com.kumo.player.ui.theme.KumoTextPrimary
+import com.kumo.player.ui.theme.KumoTextSecondary
+
+@Composable
+fun PlayerHudOverlay(
+    uiState: PlayerUiState,
+    onBack: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onScrubStart: () -> Unit,
+    onScrubChange: (Long) -> Unit,
+    onScrubFinish: (Long) -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onToggleSubtitles: () -> Unit,
+    onPickSubtitleFile: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onLockScreen: () -> Unit,
+    onUnlockScreen: () -> Unit,
+    onToggleOrientation: () -> Unit
+) {
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showSubtitleDialog by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Locked mode: only show floating unlock button briefly on tap
+        AnimatedVisibility(
+            visible = uiState.isLocked && uiState.isUnlockButtonVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(bottom = 28.dp)
+        ) {
+            FilledIconButton(
+                onClick = onUnlockScreen,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = KumoHudScrim,
+                    contentColor = KumoAccent
+                ),
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LockOpen,
+                    contentDescription = "Desbloquear pantalla"
+                )
+            }
+        }
+
+        // Normal HUD
+        AnimatedVisibility(
+            visible = !uiState.isLocked && uiState.isHudVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
+                            )
+                        )
+                        .safeDrawingPadding()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = KumoTextPrimary
+                        )
+                    }
+
+                    Text(
+                        text = uiState.currentVideo?.displayName.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = KumoTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // Playback speed selector
+                    Box {
+                        TextButton(onClick = { showSpeedMenu = true }) {
+                            Text(
+                                text = "${uiState.playbackSpeed}x",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (uiState.playbackSpeed != 1.0f) KumoAccent else KumoTextPrimary
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSpeedMenu,
+                            onDismissRequest = { showSpeedMenu = false },
+                            containerColor = KumoSurface
+                        ) {
+                            PlaybackUtils.SUPPORTED_SPEEDS.forEach { speed ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "${speed}x",
+                                            color = if (speed == uiState.playbackSpeed) KumoAccent else KumoTextPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        showSpeedMenu = false
+                                        onSelectSpeed(speed)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Subtitles button
+                    IconButton(onClick = { showSubtitleDialog = true }) {
+                        val hasSubAndEnabled = uiState.activeSubtitle != null && uiState.subtitlesEnabled
+                        Icon(
+                            imageVector = if (hasSubAndEnabled) {
+                                Icons.Rounded.ClosedCaption
+                            } else {
+                                Icons.Rounded.ClosedCaptionDisabled
+                            },
+                            contentDescription = "Subtítulos",
+                            tint = if (hasSubAndEnabled) KumoAccent else KumoTextPrimary
+                        )
+                    }
+
+                    // Touch Lock button
+                    IconButton(onClick = onLockScreen) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Bloquear pantalla",
+                            tint = KumoTextPrimary
+                        )
+                    }
+                }
+
+                // Center Transport Controls
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledIconButton(
+                        onClick = onPrevious,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = KumoHudScrim,
+                            contentColor = KumoTextPrimary
+                        ),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Anterior",
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(70.dp)
+                            .clip(CircleShape)
+                            .background(KumoHudScrim),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (uiState.isBuffering) {
+                            CircularProgressIndicator(
+                                color = KumoAccent,
+                                modifier = Modifier.size(34.dp),
+                                strokeWidth = 3.dp
+                            )
+                        } else {
+                            IconButton(
+                                onClick = onTogglePlayPause,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isPlaying) {
+                                        Icons.Rounded.Pause
+                                    } else {
+                                        Icons.Rounded.PlayArrow
+                                    },
+                                    contentDescription = if (uiState.isPlaying) "Pausar" else "Reproducir",
+                                    tint = KumoTextPrimary,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    FilledIconButton(
+                        onClick = onNext,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = KumoHudScrim,
+                            contentColor = KumoTextPrimary
+                        ),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Siguiente",
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+
+                // Bottom Bar (SeekBar + Shuffle / Repeat / Orientation)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                            )
+                        )
+                        .safeDrawingPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    val safeDuration = uiState.durationMs.coerceAtLeast(1L)
+                    val sliderValue = uiState.currentPositionMs.coerceIn(0L, safeDuration).toFloat()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = PlaybackUtils.formatTime(uiState.currentPositionMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = KumoTextPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Slider(
+                            value = sliderValue,
+                            onValueChange = { newValue ->
+                                onScrubStart()
+                                onScrubChange(newValue.toLong())
+                            },
+                            onValueChangeFinished = {
+                                onScrubFinish(uiState.currentPositionMs)
+                            },
+                            valueRange = 0f..safeDuration.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = KumoAccent,
+                                activeTrackColor = KumoAccent,
+                                inactiveTrackColor = KumoSurfaceElevated
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = PlaybackUtils.formatTime(uiState.durationMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = KumoTextSecondary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Shuffle
+                        IconButton(onClick = onToggleShuffle) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = "Modo aleatorio",
+                                tint = if (uiState.isShuffleEnabled) KumoAccent else KumoTextSecondary
+                            )
+                        }
+
+                        // Repeat 3-state selector
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        ) {
+                            IconButton(onClick = onCycleRepeat) {
+                                val repeatIcon = if (uiState.repeatMode == RepeatModeState.ONE) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                }
+                                val repeatTint = if (uiState.repeatMode == RepeatModeState.OFF) {
+                                    KumoTextSecondary
+                                } else {
+                                    KumoAccent
+                                }
+                                Icon(
+                                    imageVector = repeatIcon,
+                                    contentDescription = uiState.repeatMode.label,
+                                    tint = repeatTint
+                                )
+                            }
+                            Text(
+                                text = uiState.repeatMode.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (uiState.repeatMode == RepeatModeState.OFF) {
+                                    KumoTextSecondary
+                                } else {
+                                    KumoAccent
+                                }
+                            )
+                        }
+
+                        // Manual Orientation toggle
+                        IconButton(onClick = onToggleOrientation) {
+                            Icon(
+                                imageVector = Icons.Rounded.ScreenRotation,
+                                contentDescription = if (uiState.isLandscape) {
+                                    "Cambiar a vertical"
+                                } else {
+                                    "Cambiar a horizontal"
+                                },
+                                tint = if (uiState.isLandscape) KumoAccent else KumoTextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSubtitleDialog) {
+        AlertDialog(
+            onDismissRequest = { showSubtitleDialog = false },
+            containerColor = KumoSurface,
+            title = {
+                Text(
+                    text = "Subtítulos (CC)",
+                    color = KumoTextPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Mostrar subtítulos",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = KumoTextPrimary
+                        )
+                        Switch(
+                            checked = uiState.subtitlesEnabled,
+                            onCheckedChange = { onToggleSubtitles() }
+                        )
+                    }
+
+                    val activeLabel = uiState.activeSubtitle?.let { sub ->
+                        val origin = if (sub.isAutoDetected) "Auto-detectado" else "Externo"
+                        "$origin: ${sub.label}"
+                    } ?: "Ningún archivo .srt/.vtt cargado para este video."
+
+                    Text(
+                        text = activeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = KumoTextSecondary
+                    )
+
+                    Button(
+                        onClick = {
+                            showSubtitleDialog = false
+                            onPickSubtitleFile()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KumoAccent,
+                            contentColor = KumoOnAccent
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = "Cargar archivo .srt / .vtt")
+                    }
+                }
+            },
+            confirmButton = {
+                OutlinedButton(onClick = { showSubtitleDialog = false }) {
+                    Text(text = "Cerrar")
+                }
+            }
+        )
+    }
+}
