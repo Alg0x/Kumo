@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.2.0`):** [Kumo-v1.2.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.2.0/Kumo-v1.2.0.apk)
+- **Direct download (`v1.3.0`):** [Kumo-v1.3.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.3.0/Kumo-v1.3.0.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -23,16 +23,18 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 ## Features
 
 - **Google Photos-Inspired Dynamic Pink UI (Light & Dark Mode)**
-  - Two clean bottom tabs: **Videos** (unified all-videos timeline across your device) and **Biblioteca** (Bento quick cards for Trash & Vault + 2-column visual album grid with gradient scrims).
-  - Instant **Light / Dark mode toggle** persisted across sessions (`SharedPreferences`), featuring true `#000000` AMOLED dark mode and soft `#FFF9FB` light mode with `#FF0066` flamingo branding.
+  - Two clean bottom tabs: **Videos** (unified all-videos timeline across your device) and **Biblioteca** (Bento quick cards for Trash & Vault + configurable folder views).
+  - **Biblioteca View Modes (1–3 columns):** Switch folders between rows (`1 col`), medium albums (`2 cols`), or compact tiles (`3 cols`) via toolbar button or pinch-to-zoom, while Bento utility cards remain symmetrical.
+  - **Clean TopAppBar & `⋮` Overflow Menu:** Quick access to **Favoritos (`N`)**, **Light / Dark theme toggle** (true `#000000` AMOLED dark & soft `#FFF9FB` light with `#FF0066` flamingo branding), and **Refresh library**.
   - Tactile press-scale animations, edge-to-edge rounded thumbnails (`14.dp`), pull-to-refresh (`PullToRefreshBox`), and an adaptive monoline flamingo icon.
 
-- **Interactive Media Library & File Manager (`MediaStore` + Scoped Storage)**
+- **Interactive Media Library, Favorites & File Manager (`MediaStore` + Scoped Storage)**
   - **Timeline & Date Headers:** Groups all device videos by *Hoy*, *Ayer*, *Esta semana*, and month/year when sorted by Date.
   - **List & Grid (1–4 columns) with Pinch-to-Zoom:** Smooth two-finger pinch-to-zoom gesture with haptic feedback and animated item reordering (`animateItem()`).
+  - **Favorites (★):** Star/unstar videos directly from cards (`1–2` cols), the player HUD, or manage them in the dedicated **Favoritos** screen with sequential playback (`FAVORITES_BUCKET_ID`).
   - **Quick Filters, Sorting & Inline Search:** One-tap filter chips (*Todos · Recientes · HD / 4K · +5 min*), sort by *Name*, *Date*, *Duration*, or *Size* (Ascending/Descending), and live inline search.
-  - **Multi-Selection & Batch Operations:** Long-press to select items, *Select All / Clear*, total size counter, and floating contextual dock (**Move · Vault · Trash**).
-  - **Move to Folders:** Move selected videos to existing folders or create new folders under `Movies/` with progress tracking and automatic rollback if cancelled.
+  - **Multi-Selection & Safe Sharing:** Long-press to select items, *Select All / Clear*, total size counter, and floating contextual dock (**Move · Share · Vault · Trash**) with full `ClipData` multi-URI sharing (`content://` only, disabled in Vault & Trash).
+  - **Move to Folders:** Move selected videos to existing folders or create new folders under `Movies/` with progress tracking, favorite ID migration (`oldId -> newId`), and automatic rollback if cancelled.
   - **Temporary Trash:** Soft-delete videos to Trash (`MediaStore` Trash on Android 11+, private `noBackupFilesDir/kumo_trash` with 30-day expiry on Android 7–10) with **Restore** and **Empty Trash**.
 
 - **Private Vault with 4-Digit PIN & Biometric Lock**
@@ -40,9 +42,10 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - **Hybrid Unlock:** 4-digit numeric PIN keypad (`PBKDF2WithHmacSHA256`, 65,536 iterations, 16-byte random salt, constant-time verification, and persistent 30s lockout after 5 failed attempts) combined with `BiometricPrompt` (`BIOMETRIC_STRONG` / device credential).
   - **Active Privacy:** Centralized `FLAG_SECURE` screenshot protection (both in Vault and private playback), auto-lock on `ON_STOP`, disabled Coil disk/memory thumbnail cache (`CachePolicy.DISABLED`), and optional **Discreet Mode** (long-press the Kumo flamingo logo to open).
 
-- **Edge-to-Edge Playback, Subtitles & Gestures**
+- **Instant-Start Edge-to-Edge Playback, Subtitles & Gestures**
+  - **Instant Playback Startup:** Prepares ExoPlayer immediately (`<300 ms`) and resolves matching `.srt`/`.vtt` subtitles lazily in the background (`Dispatchers.IO`) for the active video only.
   - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, Shuffle, and 3-state Repeat (*Off / Repeat All / Repeat One*).
-  - Best-effort `.srt`/`.vtt` detection + manual picker via `ActivityResultContracts.OpenDocument`.
+  - Manual `.srt`/`.vtt` picker via `ActivityResultContracts.OpenDocument`.
   - Left/right vertical swipes for brightness & volume, double-tap `±10s` seek, Touch Lock, and manual orientation toggle.
 
 ---
@@ -62,10 +65,10 @@ app/src/main/java/com/kumo/player/
 │   ├── model/        # VideoItem, VideoFolder, LibraryModels
 │   ├── preferences/  # ThemePreferences, LibraryPreferences
 │   └── repository/   # MediaStoreVideoRepository, MediaFileOperationsRepository, VaultRepository
-├── player/           # KumoPlayerController, SubtitleResolver, BiometricAuthHelper, VaultPinManager, PlaybackModels
+├── player/           # KumoPlayerController, SubtitleResolver, BiometricAuthHelper, VaultPinManager, VideoShareUtils, PlaybackModels
 ├── viewmodel/        # LibraryViewModel, PlayerViewModel, ThemeViewModel, TrashViewModel, VaultViewModel
 └── ui/
-    ├── library/      # HomeScreen, VideoListScreen, TrashScreen, VaultScreen, LibraryComponents, PermissionScreen
+    ├── library/      # HomeScreen, VideoListScreen, FavoritesScreen, TrashScreen, VaultScreen, LibraryComponents, PermissionScreen
     ├── navigation/   # KumoNavHost
     ├── player/       # PlayerScreen, PlayerHudOverlay, GestureOverlay, SystemUiUtils
     └── theme/        # Pink Light/Dark Color schemes, Typography, Theme

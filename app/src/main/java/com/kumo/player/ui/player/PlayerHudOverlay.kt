@@ -28,9 +28,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +76,9 @@ import com.kumo.player.ui.theme.KumoPlayerTextSecondary
 @Composable
 fun PlayerHudOverlay(
     uiState: PlayerUiState,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
@@ -156,6 +162,26 @@ fun PlayerHudOverlay(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+
+                    if (onToggleFavorite != null) {
+                        IconButton(onClick = onToggleFavorite) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                                tint = if (isFavorite) KumoPlayerAccent else KumoPlayerTextPrimary
+                            )
+                        }
+                    }
+
+                    if (onShare != null) {
+                        IconButton(onClick = onShare) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Compartir video",
+                                tint = KumoPlayerTextPrimary
+                            )
+                        }
+                    }
 
                     // Playback speed selector
                     Box {

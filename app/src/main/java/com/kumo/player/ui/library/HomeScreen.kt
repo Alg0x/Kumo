@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,10 +48,15 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -85,14 +89,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.kumo.player.R
 import com.kumo.player.data.model.ALL_VIDEOS_BUCKET_ID
 import com.kumo.player.data.model.VideoFolder
@@ -100,9 +103,8 @@ import com.kumo.player.data.model.VideoItem
 import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.filterFolders
-import com.kumo.player.player.PlaybackUtils
+import com.kumo.player.player.VideoShareUtils
 import com.kumo.player.ui.theme.KumoBrandPink
-import com.kumo.player.ui.theme.KumoPlayerTextPrimary
 import com.kumo.player.viewmodel.LibraryUiState
 import com.kumo.player.viewmodel.LibraryViewModel
 
@@ -119,9 +121,11 @@ fun HomeScreen(
     onToggleTheme: () -> Unit,
     onFolderClick: (VideoFolder) -> Unit,
     onVideoClick: (String, Int) -> Unit,
+    onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenVault: () -> Unit
 ) {
+    val context = LocalContext.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -129,6 +133,7 @@ fun HomeScreen(
     var selectedTab by rememberSaveable { mutableStateOf(HomeTab.VIDEOS) }
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var librarySearchQuery by rememberSaveable { mutableStateOf("") }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showMoveSheet by remember { mutableStateOf(false) }
 
@@ -238,35 +243,14 @@ fun HomeScreen(
                             }
 
                             if (selectedTab == HomeTab.VIDEOS) {
-                                IconButton(
+                                ViewColumnsToggleButton(
+                                    columns = uiState.gridColumns,
                                     onClick = {
                                         val nextCols = if (uiState.gridColumns >= 4) 1 else uiState.gridColumns + 1
                                         libraryViewModel.setGridColumns(nextCols)
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (uiState.gridColumns == 1) {
-                                                Icons.Rounded.ViewAgenda
-                                            } else {
-                                                Icons.Rounded.GridView
-                                            },
-                                            contentDescription = "Cambiar vista (${uiState.gridColumns} columnas)",
-                                            tint = MaterialTheme.colorScheme.onBackground
-                                        )
-                                        Text(
-                                            text = "${uiState.gridColumns}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surface)
-                                                .padding(horizontal = 3.dp)
-                                        )
-                                    }
-                                }
+                                )
                                 IconButton(onClick = { showSortSheet = true }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Sort,
@@ -274,14 +258,85 @@ fun HomeScreen(
                                         tint = MaterialTheme.colorScheme.onBackground
                                     )
                                 }
+                            } else {
+                                ViewColumnsToggleButton(
+                                    columns = uiState.libraryGridColumns,
+                                    onClick = {
+                                        val nextCols = if (uiState.libraryGridColumns >= 3) {
+                                            1
+                                        } else {
+                                            uiState.libraryGridColumns + 1
+                                        }
+                                        libraryViewModel.setLibraryGridColumns(nextCols)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                )
                             }
 
-                            IconButton(onClick = onToggleTheme) {
-                                Icon(
-                                    imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                    contentDescription = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo oscuro",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                            Box {
+                                IconButton(onClick = { showOverflowMenu = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "Más opciones",
+                                        tint = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false },
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                ) {
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        text = {
+                                            Text("Favoritos (${uiState.favoriteVideos.size})")
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onOpenFavorites()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isDarkTheme) {
+                                                    Icons.Rounded.LightMode
+                                                } else {
+                                                    Icons.Rounded.DarkMode
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        },
+                                        text = {
+                                            Text(if (isDarkTheme) "Tema claro" else "Tema oscuro")
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onToggleTheme()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        text = { Text("Actualizar biblioteca") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            libraryViewModel.refreshVideos()
+                                        }
+                                    )
+                                }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -392,6 +447,7 @@ fun HomeScreen(
                         onRefresh = libraryViewModel::refreshVideos,
                         onSelectQuickFilter = libraryViewModel::setQuickFilter,
                         onApplyPinchZoom = libraryViewModel::applyPinchZoom,
+                        onToggleFavorite = libraryViewModel::toggleFavorite,
                         onVideoTap = { video ->
                             if (uiState.isSelectionMode) {
                                 libraryViewModel.toggleVideoSelection(video.id)
@@ -417,10 +473,18 @@ fun HomeScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(bottom = 16.dp, start = 20.dp, end = 20.dp)
+                            .padding(bottom = 16.dp, start = 12.dp, end = 12.dp)
                     ) {
                         SelectionFloatingDock(
                             onMove = { showMoveSheet = true },
+                            onShare = {
+                                val selected = libraryViewModel.getSelectedVideos()
+                                if (VideoShareUtils.shareVideos(context, selected)) {
+                                    libraryViewModel.clearSelection()
+                                } else {
+                                    libraryViewModel.showSnackbar("No se pudieron compartir los videos")
+                                }
+                            },
                             onVault = { libraryViewModel.requestHideSelectedToVault(ALL_VIDEOS_BUCKET_ID) },
                             onTrash = { libraryViewModel.requestTrashSelected(ALL_VIDEOS_BUCKET_ID) }
                         )
@@ -432,7 +496,9 @@ fun HomeScreen(
                         uiState = uiState,
                         searchQuery = librarySearchQuery,
                         gridState = libraryGridState,
+                        haptic = haptic,
                         onRefresh = libraryViewModel::refreshVideos,
+                        onApplyPinchZoom = libraryViewModel::applyLibraryPinchZoom,
                         onOpenTrash = onOpenTrash,
                         onOpenVault = onOpenVault,
                         onFolderClick = onFolderClick
@@ -482,6 +548,32 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun ViewColumnsToggleButton(
+    columns: Int,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (columns == 1) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                contentDescription = "Cambiar vista ($columns columnas)",
+                tint = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "$columns",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 3.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AllVideosTimelineTab(
@@ -491,6 +583,7 @@ private fun AllVideosTimelineTab(
     onRefresh: () -> Unit,
     onSelectQuickFilter: (VideoQuickFilter) -> Unit,
     onApplyPinchZoom: (Float) -> Boolean,
+    onToggleFavorite: (Long) -> Unit,
     onVideoTap: (VideoItem) -> Unit,
     onVideoLongPress: (VideoItem) -> Unit
 ) {
@@ -611,6 +704,8 @@ private fun AllVideosTimelineTab(
                                         gridColumns = uiState.gridColumns,
                                         isSelectionMode = uiState.isSelectionMode,
                                         isSelected = video.id in uiState.selectedVideoIds,
+                                        isFavorite = video.id in uiState.favoriteIds,
+                                        onToggleFavorite = { onToggleFavorite(video.id) },
                                         onClick = { onVideoTap(video) },
                                         onLongClick = { onVideoLongPress(video) },
                                         modifier = Modifier.animateItem()
@@ -627,6 +722,8 @@ private fun AllVideosTimelineTab(
                                     gridColumns = uiState.gridColumns,
                                     isSelectionMode = uiState.isSelectionMode,
                                     isSelected = video.id in uiState.selectedVideoIds,
+                                    isFavorite = video.id in uiState.favoriteIds,
+                                    onToggleFavorite = { onToggleFavorite(video.id) },
                                     onClick = { onVideoTap(video) },
                                     onLongClick = { onVideoLongPress(video) },
                                     modifier = Modifier.animateItem()
@@ -646,6 +743,8 @@ private fun TimelineVideoGridItem(
     gridColumns: Int,
     isSelectionMode: Boolean,
     isSelected: Boolean,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -655,6 +754,8 @@ private fun TimelineVideoGridItem(
             video = video,
             isSelectionMode = isSelectionMode,
             isSelected = isSelected,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = modifier
@@ -665,6 +766,8 @@ private fun TimelineVideoGridItem(
             gridColumns = gridColumns,
             isSelectionMode = isSelectionMode,
             isSelected = isSelected,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = modifier
@@ -678,7 +781,9 @@ private fun LibraryAlbumsTab(
     uiState: LibraryUiState,
     searchQuery: String,
     gridState: LazyGridState,
+    haptic: HapticFeedback,
     onRefresh: () -> Unit,
+    onApplyPinchZoom: (Float) -> Boolean,
     onOpenTrash: () -> Unit,
     onOpenVault: () -> Unit,
     onFolderClick: (VideoFolder) -> Unit
@@ -690,20 +795,26 @@ private fun LibraryAlbumsTab(
     PullToRefreshBox(
         isRefreshing = uiState.isLoading && uiState.folders.isNotEmpty(),
         onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .kumoPinchToZoom(haptic = haptic, onApplyPinchZoom = onApplyPinchZoom)
     ) {
+        val spacing = if (uiState.libraryGridColumns == 3) 8.dp else 12.dp
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(uiState.libraryGridColumns),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(spacing),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (uiState.vaultDiscreetMode) {
-                item(
-                    key = "bento_trash",
-                    span = { GridItemSpan(2) }
+            item(
+                key = "bento_utilities",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     BentoUtilityCard(
                         icon = Icons.Rounded.DeleteOutline,
@@ -714,31 +825,23 @@ private fun LibraryAlbumsTab(
                             "${uiState.trashCount} elementos"
                         },
                         accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onOpenTrash
-                    )
-                }
-            } else {
-                item(key = "bento_trash") {
-                    BentoUtilityCard(
-                        icon = Icons.Rounded.DeleteOutline,
-                        title = "Papelera",
-                        subtitle = if (uiState.trashCount == 1) {
-                            "1 elemento"
+                        onClick = onOpenTrash,
+                        modifier = if (uiState.vaultDiscreetMode) {
+                            Modifier.fillMaxWidth()
                         } else {
-                            "${uiState.trashCount} elementos"
-                        },
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onOpenTrash
+                            Modifier.weight(1f)
+                        }
                     )
-                }
-                item(key = "bento_vault") {
-                    BentoUtilityCard(
-                        icon = Icons.Rounded.Lock,
-                        title = "Bóveda",
-                        subtitle = "Videos privados",
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onOpenVault
-                    )
+                    if (!uiState.vaultDiscreetMode) {
+                        BentoUtilityCard(
+                            icon = Icons.Rounded.Lock,
+                            title = "Bóveda",
+                            subtitle = "Videos privados",
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            onClick = onOpenVault,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
@@ -794,11 +897,23 @@ private fun LibraryAlbumsTab(
                         items = displayedFolders,
                         key = { it.bucketId }
                     ) { folder ->
-                        AlbumGridCard(
-                            folder = folder,
-                            onClick = { onFolderClick(folder) },
-                            modifier = Modifier.animateItem()
-                        )
+                        when (uiState.libraryGridColumns) {
+                            1 -> FolderRowCard(
+                                folder = folder,
+                                onClick = { onFolderClick(folder) },
+                                modifier = Modifier.animateItem()
+                            )
+                            3 -> FolderCompactCard(
+                                folder = folder,
+                                onClick = { onFolderClick(folder) },
+                                modifier = Modifier.animateItem()
+                            )
+                            else -> AlbumGridCard(
+                                folder = folder,
+                                onClick = { onFolderClick(folder) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
                     }
                 }
             }
@@ -812,7 +927,8 @@ private fun BentoUtilityCard(
     title: String,
     subtitle: String,
     accentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(18.dp)
@@ -821,8 +937,7 @@ private fun BentoUtilityCard(
         tonalElevation = 3.dp,
         shadowElevation = 2.dp,
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .pressScale(interactionSource)
             .clip(shape)
     ) {
@@ -876,90 +991,6 @@ private fun BentoUtilityCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AlbumGridCard(
-    folder: VideoFolder,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
-
-    Surface(
-        shape = shape,
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1.1f)
-            .pressScale(interactionSource)
-            .clip(shape)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = onClick
-                )
-        ) {
-            if (folder.thumbnailUri != null) {
-                AsyncImage(
-                    model = folder.thumbnailUri,
-                    contentDescription = folder.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(40.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
-                        )
-                    )
-            )
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = folder.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = KumoPlayerTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val countLabel = if (folder.videoCount == 1) "1 video" else "${folder.videoCount} videos"
-                Text(
-                    text = "$countLabel · ${PlaybackUtils.formatTime(folder.totalDurationMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = KumoPlayerTextPrimary.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

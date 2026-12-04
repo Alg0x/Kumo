@@ -24,7 +24,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kumo.player.data.model.FAVORITES_BUCKET_ID
 import com.kumo.player.data.model.VaultVideoItem
+import com.kumo.player.ui.library.FavoritesScreen
 import com.kumo.player.ui.library.HomeScreen
 import com.kumo.player.ui.library.TrashScreen
 import com.kumo.player.ui.library.VaultScreen
@@ -40,6 +42,7 @@ private object Routes {
     const val HOME = "home"
     const val VIDEOS = "videos/{bucketId}"
     const val PLAYER = "player/{bucketId}/{videoIndex}"
+    const val FAVORITES = "favorites"
     const val TRASH = "trash"
     const val VAULT = "vault"
     const val VAULT_PLAYER = "vault_player/{videoIndex}"
@@ -113,11 +116,24 @@ fun KumoNavHost(
                 onVideoClick = { bucketId, index ->
                     navController.navigate(Routes.player(bucketId, index))
                 },
+                onOpenFavorites = {
+                    navController.navigate(Routes.FAVORITES)
+                },
                 onOpenTrash = {
                     navController.navigate(Routes.TRASH)
                 },
                 onOpenVault = {
                     navController.navigate(Routes.VAULT)
+                }
+            )
+        }
+
+        composable(Routes.FAVORITES) {
+            FavoritesScreen(
+                libraryViewModel = libraryViewModel,
+                onBack = { navController.popBackStack() },
+                onVideoClick = { index ->
+                    navController.navigate(Routes.player(FAVORITES_BUCKET_ID, index))
                 }
             )
         }
@@ -156,7 +172,8 @@ fun KumoNavHost(
             val encodedBucketId = backStackEntry.arguments?.getString("bucketId").orEmpty()
             val bucketId = Uri.decode(encodedBucketId)
             val videoIndex = backStackEntry.arguments?.getInt("videoIndex") ?: 0
-            val videos = libraryViewModel.getPlaylistForBucket(bucketId)
+            val videos = remember(bucketId) { libraryViewModel.getPlaylistForBucket(bucketId) }
+            val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
             val playerViewModel: PlayerViewModel = viewModel()
 
             PlayerScreen(
@@ -165,7 +182,9 @@ fun KumoNavHost(
                 initialIndex = videoIndex,
                 viewModel = playerViewModel,
                 onBack = { navController.popBackStack() },
-                isSecureMode = false
+                isSecureMode = false,
+                favoriteIds = libraryState.favoriteIds,
+                onToggleFavorite = libraryViewModel::toggleFavorite
             )
         }
 
@@ -209,15 +228,18 @@ fun KumoNavHost(
                 }
             } else {
                 val videoIndex = backStackEntry.arguments?.getInt("videoIndex") ?: 0
+                val videos = remember { vaultViewModel.getPlayableVideos() }
                 val playerViewModel: PlayerViewModel = viewModel()
 
                 PlayerScreen(
                     folderKey = VaultVideoItem.VAULT_BUCKET_ID,
-                    videos = vaultViewModel.getPlayableVideos(),
+                    videos = videos,
                     initialIndex = videoIndex,
                     viewModel = playerViewModel,
                     onBack = { navController.popBackStack() },
-                    isSecureMode = true
+                    isSecureMode = true,
+                    favoriteIds = emptySet(),
+                    onToggleFavorite = null
                 )
             }
         }

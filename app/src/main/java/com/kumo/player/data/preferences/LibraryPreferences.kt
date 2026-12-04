@@ -16,6 +16,13 @@ class LibraryPreferences(context: Context) {
         prefs.edit().putInt(KEY_GRID_COLUMNS, columns.coerceIn(1, 4)).apply()
     }
 
+    fun getLibraryGridColumns(): Int =
+        prefs.getInt(KEY_LIBRARY_GRID_COLUMNS, DEFAULT_LIBRARY_GRID_COLUMNS).coerceIn(1, 3)
+
+    fun setLibraryGridColumns(columns: Int) {
+        prefs.edit().putInt(KEY_LIBRARY_GRID_COLUMNS, columns.coerceIn(1, 3)).apply()
+    }
+
     fun getSortOption(): VideoSortOption {
         val raw = prefs.getString(KEY_SORT_OPTION, VideoSortOption.NAME.name)
         return runCatching { VideoSortOption.valueOf(raw ?: VideoSortOption.NAME.name) }
@@ -44,13 +51,26 @@ class LibraryPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_VAULT_DISCREET, enabled).apply()
     }
 
+    fun getFavoriteVideoIds(): Set<Long> {
+        val raw = prefs.getStringSet(KEY_FAVORITE_VIDEO_IDS, emptySet()).orEmpty()
+        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    fun setFavoriteVideoIds(ids: Set<Long>) {
+        val encoded = ids.map { it.toString() }.toSet()
+        prefs.edit().putStringSet(KEY_FAVORITE_VIDEO_IDS, encoded).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "kumo_preferences"
         const val KEY_GRID_COLUMNS = "grid_columns"
+        const val KEY_LIBRARY_GRID_COLUMNS = "library_grid_columns"
         const val KEY_SORT_OPTION = "sort_option"
         const val KEY_SORT_ASCENDING = "sort_ascending"
         const val KEY_VAULT_BIOMETRIC = "vault_biometric_enabled"
         const val KEY_VAULT_DISCREET = "vault_discreet_mode"
+        const val KEY_FAVORITE_VIDEO_IDS = "favorite_video_ids"
         const val DEFAULT_GRID_COLUMNS = 1
+        const val DEFAULT_LIBRARY_GRID_COLUMNS = 2
     }
 }

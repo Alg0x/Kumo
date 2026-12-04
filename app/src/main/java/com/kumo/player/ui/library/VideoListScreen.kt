@@ -51,12 +51,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kumo.player.data.model.filterVideos
 import com.kumo.player.data.model.sortVideos
+import com.kumo.player.player.VideoShareUtils
 import com.kumo.player.viewmodel.LibraryViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +71,7 @@ fun VideoListScreen(
     onBack: () -> Unit,
     onVideoClick: (Int) -> Unit
 ) {
+    val context = LocalContext.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -289,6 +292,7 @@ fun VideoListScreen(
                         key = { it.id }
                     ) { video ->
                         val isSelected = video.id in uiState.selectedVideoIds
+                        val isFavorite = video.id in uiState.favoriteIds
                         val onItemClick = {
                             if (uiState.isSelectionMode) {
                                 libraryViewModel.toggleVideoSelection(video.id)
@@ -311,6 +315,8 @@ fun VideoListScreen(
                                 video = video,
                                 isSelectionMode = uiState.isSelectionMode,
                                 isSelected = isSelected,
+                                isFavorite = isFavorite,
+                                onToggleFavorite = { libraryViewModel.toggleFavorite(video.id) },
                                 onClick = onItemClick,
                                 onLongClick = onItemLongClick,
                                 modifier = Modifier.animateItem()
@@ -321,6 +327,8 @@ fun VideoListScreen(
                                 gridColumns = uiState.gridColumns,
                                 isSelectionMode = uiState.isSelectionMode,
                                 isSelected = isSelected,
+                                isFavorite = isFavorite,
+                                onToggleFavorite = { libraryViewModel.toggleFavorite(video.id) },
                                 onClick = onItemClick,
                                 onLongClick = onItemLongClick,
                                 modifier = Modifier.animateItem()
@@ -337,10 +345,18 @@ fun VideoListScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 16.dp, start = 20.dp, end = 20.dp)
+                    .padding(bottom = 16.dp, start = 12.dp, end = 12.dp)
             ) {
                 SelectionFloatingDock(
                     onMove = { showMoveSheet = true },
+                    onShare = {
+                        val selected = libraryViewModel.getSelectedVideos()
+                        if (VideoShareUtils.shareVideos(context, selected)) {
+                            libraryViewModel.clearSelection()
+                        } else {
+                            libraryViewModel.showSnackbar("No se pudieron compartir los videos")
+                        }
+                    },
                     onVault = { libraryViewModel.requestHideSelectedToVault(bucketId) },
                     onTrash = { libraryViewModel.requestTrashSelected(bucketId) }
                 )

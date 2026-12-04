@@ -10,6 +10,7 @@ import java.util.Date
 import java.util.Locale
 
 const val ALL_VIDEOS_BUCKET_ID = "__kumo_all_videos__"
+const val FAVORITES_BUCKET_ID = "__kumo_favorites__"
 
 enum class VideoSortOption(val label: String) {
     NAME("Nombre"),
@@ -226,11 +227,24 @@ fun groupVideosByDateSection(
     return grouped.map { (title, items) -> VideoDateSection(title = title, videos = items) }
 }
 
-fun computePinchColumns(currentCols: Int, zoomFactor: Float): Int {
-    val clampedCurrent = currentCols.coerceIn(1, 4)
+fun filterFavoriteVideos(
+    videos: List<VideoItem>,
+    favoriteIds: Set<Long>
+): List<VideoItem> {
+    if (favoriteIds.isEmpty()) return emptyList()
+    return videos.filter { it.id in favoriteIds }
+}
+
+fun computePinchColumns(
+    currentCols: Int,
+    zoomFactor: Float,
+    minCols: Int = 1,
+    maxCols: Int = 4
+): Int {
+    val clampedCurrent = currentCols.coerceIn(minCols, maxCols)
     return when {
-        zoomFactor >= 1.25f -> (clampedCurrent - 1).coerceIn(1, 4)
-        zoomFactor <= 0.78f -> (clampedCurrent + 1).coerceIn(1, 4)
+        zoomFactor >= 1.25f -> (clampedCurrent - 1).coerceIn(minCols, maxCols)
+        zoomFactor <= 0.78f -> (clampedCurrent + 1).coerceIn(minCols, maxCols)
         else -> clampedCurrent
     }
 }

@@ -5,12 +5,14 @@ import com.kumo.player.data.model.VideoItem
 import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.computePinchColumns
+import com.kumo.player.data.model.filterFavoriteVideos
 import com.kumo.player.data.model.filterFolders
 import com.kumo.player.data.model.filterVideos
 import com.kumo.player.data.model.filterVideosByQuickFilter
 import com.kumo.player.data.model.groupVideosByDateSection
 import com.kumo.player.data.model.sanitizeFolderName
 import com.kumo.player.data.model.sortVideos
+import com.kumo.player.player.VideoShareUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -119,6 +121,35 @@ class LibraryOperationsTest {
 
         assertEquals(1, computePinchColumns(0, 1.0f))
         assertEquals(4, computePinchColumns(9, 1.0f))
+
+        // Library mode bounds 1..3
+        assertEquals(2, computePinchColumns(3, 1.25f, minCols = 1, maxCols = 3))
+        assertEquals(1, computePinchColumns(1, 1.35f, minCols = 1, maxCols = 3))
+        assertEquals(3, computePinchColumns(2, 0.78f, minCols = 1, maxCols = 3))
+        assertEquals(3, computePinchColumns(3, 0.65f, minCols = 1, maxCols = 3))
+    }
+
+    @Test
+    fun filterShareableVideos_blocksFileUrisAndAllowsContentUris() {
+        val publicVideo = sampleVideo(1L, "public.mp4")
+        val vaultVideo = sampleVideo(2L, "secret.kumo").copy(
+            contentUriString = "file:///data/user/0/com.kumo.player/no_backup/kumo_vault/abc.kumo"
+        )
+        val filtered = VideoShareUtils.filterShareableVideos(listOf(publicVideo, vaultVideo))
+        assertEquals(listOf(publicVideo), filtered)
+    }
+
+    @Test
+    fun filterFavoriteVideos_keepsOnlyMatchingFavoriteIds() {
+        val v1 = sampleVideo(10L, "fav1.mp4")
+        val v2 = sampleVideo(20L, "other.mp4")
+        val v3 = sampleVideo(30L, "fav2.mp4")
+
+        assertEquals(
+            listOf(v1, v3),
+            filterFavoriteVideos(listOf(v1, v2, v3), setOf(10L, 30L, 999L))
+        )
+        assertEquals(emptyList<VideoItem>(), filterFavoriteVideos(listOf(v1, v2), emptySet()))
     }
 
     @Test

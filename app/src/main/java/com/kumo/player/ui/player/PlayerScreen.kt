@@ -28,6 +28,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.player.VideoShareUtils
 import com.kumo.player.ui.player.SystemUiUtils.findActivity
 import com.kumo.player.ui.theme.AmoledBlack
 import com.kumo.player.ui.theme.KumoPlayerTextPrimary
@@ -41,7 +42,9 @@ fun PlayerScreen(
     initialIndex: Int,
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") isSecureMode: Boolean = false
+    isSecureMode: Boolean = false,
+    favoriteIds: Set<Long> = emptySet(),
+    onToggleFavorite: ((Long) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -173,8 +176,29 @@ fun PlayerScreen(
                 onVolumeChanged = viewModel::showVolumeFeedback
             )
 
+            val currentVideo = uiState.currentVideo
+            val isFavorite = currentVideo != null && currentVideo.id in favoriteIds
             PlayerHudOverlay(
                 uiState = uiState,
+                isFavorite = isFavorite,
+                onToggleFavorite = if (!isSecureMode && onToggleFavorite != null && currentVideo != null) {
+                    { onToggleFavorite(currentVideo.id) }
+                } else {
+                    null
+                },
+                onShare = if (!isSecureMode && currentVideo != null) {
+                    {
+                        if (!VideoShareUtils.shareVideos(context, listOf(currentVideo))) {
+                            Toast.makeText(
+                                context,
+                                "No se pudo compartir el video",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                } else {
+                    null
+                },
                 onBack = onBack,
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onPrevious = viewModel::previousVideo,

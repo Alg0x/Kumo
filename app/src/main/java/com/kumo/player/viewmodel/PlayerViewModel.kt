@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import com.kumo.player.data.model.VaultVideoItem
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.player.GestureFeedback
 import com.kumo.player.player.GestureFeedbackType
@@ -18,6 +19,7 @@ import com.kumo.player.player.PlayerUiState
 import com.kumo.player.player.RepeatModeState
 import com.kumo.player.player.SubtitleResolver
 import com.kumo.player.player.SubtitleTrackInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -43,6 +46,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var unlockAutoHideJob: Job? = null
     private var gestureAutoHideJob: Job? = null
     private var progressPollingJob: Job? = null
+    private var subtitleLookupJob: Job? = null
+    private val checkedSubtitleVideoIds = mutableSetOf<Long>()
+    private val manualSubtitleVideoIds = mutableSetOf<Long>()
     private var isUserScrubbing = false
     private var isReleased = false
     private var loadedPlaylistKey: String? = null
@@ -75,6 +81,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             syncCurrentVideoFromPlayer()
+            _uiState.value.currentVideo?.let { video ->
+                resolveSubtitleForCurrentVideoAsync(video)
+            }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -116,32 +125,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        viewModelScope.launch {
-            val context = getApplication<Application>()
-            val detectedSubtitles = mutableMapOf<Long, SubtitleTrackInfo>()
-            videos.forEach { video ->
-                SubtitleResolver.findMatchingSubtitle(context, video)?.let { sub ->
-                    detectedSubtitles[video.id] = sub
-                }
-            }
-
-            val currentState = _uiState.value
-            controller.setPlaylist(
-                videos = videos,
-                startIndex = safeIndex,
-                initialSubtitles = detectedSubtitles,
-                repeatModeState = currentState.repeatMode,
-                shuffleEnabled = currentState.isShuffleEnabled,
-                playbackSpeed = currentState.playbackSpeed,
-                subtitlesEnabled = currentState.subtitlesEnabled
-            )
-            _uiState.update {
-                it.copy(
-                    activeSubtitle = detectedSubtitles[initialVideo.id]
-                )
-            }
-            scheduleHudAutoHide()
-        }
+        val currentState = _uiState.value
+        controller.setPlaylist(
+            videos = videos,
+            startIndex = safeIndex,
+            initialSubtitles = emptyMap(),
+            repeatModeState = currentState.repeatMode,
+            shuffleEnabled = currentState.isShuffleEnabled,
+            playbackSpeed = currentState.playbackSpeed,
+            subtitlesEnabled = currentState.subtitlesEnabled
+        )
+        scheduleHudAutoHide()
+        resolveSubtitleForCurrentVideoAsync(initialVideo)
     }
 
     fun togglePlayPause() {
@@ -251,8 +246,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mimeType = mimeType,
             isAutoDetected = false
         )
-        val attached = controller.attachSubtitleToCurrentVideo(subtitle)
+        val currentVideoId = _uiState.value.currentVideo?.id
+        val attached = controller.attachSubtitleToCurrentVideo(
+            subtitle = subtitle,
+            enableSubtitles = true
+        )
         if (attached) {
+            if (currentVideoId != null) {
+                manualSubtitleVideoIds.add(currentVideoId)
+            }
             _uiState.update {
                 it.copy(
                     subtitlesEnabled = true,
@@ -349,8 +351,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         unlockAutoHideJob?.cancel()
         gestureAutoHideJob?.cancel()
         progressPollingJob?.cancel()
+        subtitleLookupJob?.cancel()
         controller.removeListener(playerListener)
         controller.release()
+    }
+
+    private fun resolveSubtitleForCurrentVideoAsync(video: VideoItem) {
+        subtitleLookupJob?.cancel()
+        if (video.id in checkedSubtitleVideoIds ||
+            video.id in manualSubtitleVideoIds ||
+            video.bucketId == VaultVideoItem.VAULT_BUCKET_ID ||
+            !video.contentUri.scheme.equals("content", ignoreCase = true)
+        ) {
+            return
+        }
+        val appContext = getApplication<Application>()
+        subtitleLookupJob = viewModelScope.launch {
+            val subtitle = withContext(Dispatchers.IO) {
+                SubtitleResolver.findMatchingSubtitle(appContext, video)
+            }
+            checkedSubtitleVideoIds.add(video.id)
+            if (subtitle == null) return@launch
+
+            if (isReleased) return@launch
+            val state = _uiState.value
+            if (state.currentVideo?.id != video.id) return@launch
+            if (video.id in manualSubtitleVideoIds) return@launch
+
+            val attached = controller.attachSubtitleToCurrentVideo(
+                subtitle = subtitle,
+                enableSubtitles = state.subtitlesEnabled
+            )
+            if (attached) {
+                _uiState.update { it.copy(activeSubtitle = subtitle) }
+            }
+        }
     }
 
     override fun onCleared() {

@@ -37,11 +37,16 @@ import kotlin.coroutines.resume
 import kotlin.math.ceil
 
 sealed class MoveVideosResult {
-    data class Completed(val movedCount: Int) : MoveVideosResult()
+    data class Completed(
+        val movedCount: Int,
+        val movedIdPairs: List<Pair<Long, Long>> = emptyList()
+    ) : MoveVideosResult()
+
     data class RequiresSystemDelete(
         val createdUris: List<Uri>,
         val intentSender: IntentSender,
-        val movedCount: Int
+        val movedCount: Int,
+        val movedIdPairs: List<Pair<Long, Long>> = emptyList()
     ) : MoveVideosResult()
 }
 
@@ -440,6 +445,7 @@ class MediaFileOperationsRepository(context: Context) {
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val createdUris = mutableListOf<Uri>()
         val sourceUris = mutableListOf<Uri>()
+        val movedIdPairs = mutableListOf<Pair<Long, Long>>()
 
         try {
             videos.forEachIndexed { index, video ->
@@ -480,6 +486,10 @@ class MediaFileOperationsRepository(context: Context) {
 
                     createdUris.add(destUri)
                     sourceUris.add(video.contentUri)
+                    val newId = runCatching { ContentUris.parseId(destUri) }.getOrDefault(-1L)
+                    if (newId > 0L) {
+                        movedIdPairs.add(video.id to newId)
+                    }
                 } catch (e: Exception) {
                     runCatching { contentResolver.delete(destUri, null, null) }
                     throw e
@@ -503,16 +513,19 @@ class MediaFileOperationsRepository(context: Context) {
             MoveVideosResult.RequiresSystemDelete(
                 createdUris = createdUris,
                 intentSender = deleteIntentSender,
-                movedCount = createdUris.size
+                movedCount = createdUris.size,
+                movedIdPairs = movedIdPairs
             )
         } else {
             var movedCount = 0
+            val confirmedIdPairs = mutableListOf<Pair<Long, Long>>()
             sourceUris.forEachIndexed { idx, sourceUri ->
                 val deleted = runCatching {
                     contentResolver.delete(sourceUri, null, null) > 0
                 }.getOrDefault(false)
                 if (deleted) {
                     movedCount++
+                    movedIdPairs.getOrNull(idx)?.let { confirmedIdPairs.add(it) }
                 } else {
                     runCatching { contentResolver.delete(createdUris[idx], null, null) }
                 }
@@ -520,7 +533,7 @@ class MediaFileOperationsRepository(context: Context) {
             if (movedCount == 0 && createdUris.isNotEmpty()) {
                 throw SecurityException("No se pudieron eliminar los archivos originales tras copiar")
             }
-            MoveVideosResult.Completed(movedCount)
+            MoveVideosResult.Completed(movedCount, confirmedIdPairs)
         }
     }
 

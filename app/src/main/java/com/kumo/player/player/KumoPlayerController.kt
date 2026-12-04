@@ -67,7 +67,10 @@ class KumoPlayerController(context: Context) {
         exoPlayer.playWhenReady = true
     }
 
-    fun attachSubtitleToCurrentVideo(subtitle: SubtitleTrackInfo): Boolean {
+    fun attachSubtitleToCurrentVideo(
+        subtitle: SubtitleTrackInfo,
+        enableSubtitles: Boolean = true
+    ): Boolean {
         val currentIndex = exoPlayer.currentMediaItemIndex
         val video = currentVideos.getOrNull(currentIndex) ?: return false
         subtitlesByVideoId[video.id] = subtitle
@@ -79,7 +82,7 @@ class KumoPlayerController(context: Context) {
         exoPlayer.replaceMediaItem(currentIndex, updatedItem)
         exoPlayer.seekTo(currentIndex, positionMs)
         exoPlayer.playWhenReady = shouldPlay
-        setSubtitlesEnabled(true)
+        setSubtitlesEnabled(enableSubtitles)
         return true
     }
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kumo.player.data.model.ALL_VIDEOS_BUCKET_ID
 import com.kumo.player.data.model.BatchOperationProgress
+import com.kumo.player.data.model.FAVORITES_BUCKET_ID
 import com.kumo.player.data.model.PendingSystemAction
 import com.kumo.player.data.model.VideoDateSection
 import com.kumo.player.data.model.VideoFolder
@@ -13,6 +14,7 @@ import com.kumo.player.data.model.VideoItem
 import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.computePinchColumns
+import com.kumo.player.data.model.filterFavoriteVideos
 import com.kumo.player.data.model.filterVideos
 import com.kumo.player.data.model.filterVideosByQuickFilter
 import com.kumo.player.data.model.groupVideosByDateSection
@@ -37,9 +39,12 @@ data class LibraryUiState(
     val quickFilter: VideoQuickFilter = VideoQuickFilter.ALL,
     val displayedAllVideos: List<VideoItem> = emptyList(),
     val groupedAllVideos: List<VideoDateSection> = emptyList(),
+    val favoriteIds: Set<Long> = emptySet(),
+    val favoriteVideos: List<VideoItem> = emptyList(),
     val trashCount: Int = 0,
     val errorMessage: String? = null,
     val gridColumns: Int = 1,
+    val libraryGridColumns: Int = 2,
     val sortOption: VideoSortOption = VideoSortOption.NAME,
     val sortAscending: Boolean = true,
     val searchQuery: String = "",
@@ -64,6 +69,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _uiState = MutableStateFlow(
         LibraryUiState(
             gridColumns = preferences.getGridColumns(),
+            libraryGridColumns = preferences.getLibraryGridColumns(),
+            favoriteIds = preferences.getFavoriteVideoIds(),
             sortOption = preferences.getSortOption(),
             sortAscending = preferences.isSortAscending(),
             vaultDiscreetMode = preferences.isVaultDiscreetMode()
@@ -122,6 +129,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             applyAllVideosTransforms(
                 state.copy(
                     gridColumns = preferences.getGridColumns(),
+                    libraryGridColumns = preferences.getLibraryGridColumns(),
+                    favoriteIds = preferences.getFavoriteVideoIds(),
                     sortOption = preferences.getSortOption(),
                     sortAscending = preferences.isSortAscending(),
                     vaultDiscreetMode = preferences.isVaultDiscreetMode()
@@ -141,10 +150,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun getPlaylistForBucket(bucketId: String): List<VideoItem> {
-        return if (bucketId == ALL_VIDEOS_BUCKET_ID) {
-            _uiState.value.displayedAllVideos
-        } else {
-            getSortedVideosInFolder(bucketId)
+        return when (bucketId) {
+            ALL_VIDEOS_BUCKET_ID -> _uiState.value.displayedAllVideos
+            FAVORITES_BUCKET_ID -> _uiState.value.favoriteVideos
+            else -> getSortedVideosInFolder(bucketId)
         }
     }
 
@@ -160,6 +169,49 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (updated == current) return false
         setGridColumns(updated)
         return true
+    }
+
+    fun setLibraryGridColumns(columns: Int) {
+        val clamped = columns.coerceIn(1, 3)
+        preferences.setLibraryGridColumns(clamped)
+        _uiState.update { it.copy(libraryGridColumns = clamped) }
+    }
+
+    fun applyLibraryPinchZoom(zoomFactor: Float): Boolean {
+        val current = _uiState.value.libraryGridColumns
+        val updated = computePinchColumns(current, zoomFactor, minCols = 1, maxCols = 3)
+        if (updated == current) return false
+        setLibraryGridColumns(updated)
+        return true
+    }
+
+    fun toggleFavorite(videoId: Long) {
+        _uiState.update { state ->
+            val nextFavorites = if (videoId in state.favoriteIds) {
+                state.favoriteIds - videoId
+            } else {
+                state.favoriteIds + videoId
+            }
+            preferences.setFavoriteVideoIds(nextFavorites)
+            applyAllVideosTransforms(state.copy(favoriteIds = nextFavorites))
+        }
+    }
+
+    fun removeSelectedFromFavorites() {
+        val selected = _uiState.value.selectedVideoIds
+        if (selected.isEmpty()) return
+        _uiState.update { state ->
+            val nextFavorites = state.favoriteIds - selected
+            preferences.setFavoriteVideoIds(nextFavorites)
+            applyAllVideosTransforms(
+                state.copy(
+                    favoriteIds = nextFavorites,
+                    selectedVideoIds = emptySet(),
+                    selectedTotalBytes = 0L,
+                    snackbarMessage = "Quitado de Favoritos"
+                )
+            )
+        }
     }
 
     fun setSort(option: VideoSortOption, ascending: Boolean) {
@@ -221,6 +273,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun getSelectedVideos(): List<VideoItem> {
+        val selectedIds = _uiState.value.selectedVideoIds
+        if (selectedIds.isEmpty()) return emptyList()
+        return _uiState.value.allVideos.filter { it.id in selectedIds }
+    }
+
+    fun showSnackbar(message: String) {
+        _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
     fun requestMoveSelected(
         bucketId: String,
         targetFolder: VideoFolder?,
@@ -252,6 +314,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             result.onSuccess { moveResult ->
                 when (moveResult) {
                     is MoveVideosResult.Completed -> {
+                        migrateFavoriteIds(moveResult.movedIdPairs)
                         val msg = if (moveResult.movedCount == 0) {
                             "Los videos ya están en la carpeta seleccionada"
                         } else {
@@ -275,6 +338,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                                 pendingIntentSender = PendingSystemAction(
                                     intentSender = moveResult.intentSender,
                                     onSuccess = {
+                                        migrateFavoriteIds(moveResult.movedIdPairs)
                                         clearSelection()
                                         refreshVideos()
                                     },
@@ -458,6 +522,26 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(snackbarMessage = null) }
     }
 
+    private fun migrateFavoriteIds(idPairs: List<Pair<Long, Long>>) {
+        if (idPairs.isEmpty()) return
+        val mapping = idPairs.toMap()
+        _uiState.update { state ->
+            var changed = false
+            val updatedFavorites = state.favoriteIds.map { favId ->
+                val mapped = mapping[favId]
+                if (mapped != null) {
+                    changed = true
+                    mapped
+                } else {
+                    favId
+                }
+            }.toSet()
+            if (!changed) return@update state
+            preferences.setFavoriteVideoIds(updatedFavorites)
+            applyAllVideosTransforms(state.copy(favoriteIds = updatedFavorites))
+        }
+    }
+
     private fun applyAllVideosTransforms(state: LibraryUiState): LibraryUiState {
         val searched = filterVideos(state.allVideos, state.searchQuery)
         val quickFiltered = filterVideosByQuickFilter(searched, state.quickFilter)
@@ -467,18 +551,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         } else {
             emptyList()
         }
+        val favFiltered = filterFavoriteVideos(state.allVideos, state.favoriteIds)
+        val favSorted = sortVideos(favFiltered, state.sortOption, state.sortAscending)
         return state.copy(
             displayedAllVideos = sorted,
-            groupedAllVideos = grouped
+            groupedAllVideos = grouped,
+            favoriteVideos = favSorted
         )
     }
 
     private fun resolveSelectedVideosInBucket(bucketId: String): List<VideoItem> {
         val selectedIds = _uiState.value.selectedVideoIds
-        val sourceVideos = if (bucketId == ALL_VIDEOS_BUCKET_ID) {
-            _uiState.value.allVideos
-        } else {
-            getFolderById(bucketId)?.videos.orEmpty()
+        val sourceVideos = when (bucketId) {
+            ALL_VIDEOS_BUCKET_ID -> _uiState.value.allVideos
+            FAVORITES_BUCKET_ID -> _uiState.value.favoriteVideos
+            else -> getFolderById(bucketId)?.videos.orEmpty()
         }
         return sourceVideos.filter { it.id in selectedIds }
     }
