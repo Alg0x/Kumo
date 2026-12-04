@@ -13,6 +13,13 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ---
 
+## Download APK
+
+- **Direct download (`v1.0.0`):** [Kumo-v1.0.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.0.0/Kumo-v1.0.0.apk)
+- **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
+
+---
+
 ## Features
 
 - **Minimalist Pink UI with Light & Dark Mode**
