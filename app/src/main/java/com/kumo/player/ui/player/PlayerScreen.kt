@@ -116,6 +116,7 @@ fun PlayerScreen(
                 }
                 Lifecycle.Event.ON_PAUSE,
                 Lifecycle.Event.ON_STOP -> {
+                    viewModel.endHoldSpeed()
                     viewModel.onHostPause()
                 }
                 else -> Unit
@@ -125,6 +126,7 @@ fun PlayerScreen(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.endHoldSpeed()
             activity?.let { act ->
                 act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 SystemUiUtils.resetWindowBrightness(act)
@@ -166,12 +168,16 @@ fun PlayerScreen(
 
             GestureOverlay(
                 isLocked = uiState.isLocked,
+                isPlaying = uiState.isPlaying,
+                isHoldSpeedActive = uiState.isHoldSpeedActive,
                 activity = activity,
                 audioManager = audioManager,
                 gestureFeedback = gestureFeedback,
                 onSingleTap = viewModel::toggleHudVisibility,
                 onDoubleTapLeft = viewModel::seekBackward10s,
                 onDoubleTapRight = viewModel::seekForward10s,
+                onHoldSpeedStart = viewModel::startHoldSpeed,
+                onHoldSpeedEnd = viewModel::endHoldSpeed,
                 onBrightnessChanged = viewModel::showBrightnessFeedback,
                 onVolumeChanged = viewModel::showVolumeFeedback
             )

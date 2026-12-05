@@ -2,6 +2,7 @@ package com.kumo.player.ui.library
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kumo.player.R
+import com.kumo.player.ui.theme.AmoledBlack
 import com.kumo.player.ui.theme.KumoBrandPink
+import com.kumo.player.ui.theme.LightBorder
 
 @Composable
 fun PermissionScreen(
@@ -70,11 +74,28 @@ fun PermissionScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val logoShape = RoundedCornerShape(22.dp)
                 Box(
                     modifier = Modifier
                         .size(84.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(KumoBrandPink),
+                        .then(
+                            if (!isDarkTheme) {
+                                Modifier.shadow(elevation = 3.dp, shape = logoShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clip(logoShape)
+                        .background(AmoledBlack)
+                        .border(
+                            width = 1.dp,
+                            color = if (isDarkTheme) {
+                                KumoBrandPink.copy(alpha = 0.45f)
+                            } else {
+                                LightBorder
+                            },
+                            shape = logoShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(

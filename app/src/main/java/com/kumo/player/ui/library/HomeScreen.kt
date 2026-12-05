@@ -14,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -84,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,7 +106,9 @@ import com.kumo.player.data.model.VideoQuickFilter
 import com.kumo.player.data.model.VideoSortOption
 import com.kumo.player.data.model.filterFolders
 import com.kumo.player.player.VideoShareUtils
+import com.kumo.player.ui.theme.AmoledBlack
 import com.kumo.player.ui.theme.KumoBrandPink
+import com.kumo.player.ui.theme.LightBorder
 import com.kumo.player.viewmodel.LibraryUiState
 import com.kumo.player.viewmodel.LibraryViewModel
 
@@ -193,11 +197,28 @@ fun HomeScreen(
                     TopAppBar(
                         title = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                val logoShape = RoundedCornerShape(10.dp)
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(KumoBrandPink)
+                                        .then(
+                                            if (!isDarkTheme) {
+                                                Modifier.shadow(elevation = 1.dp, shape = logoShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clip(logoShape)
+                                        .background(AmoledBlack)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDarkTheme) {
+                                                KumoBrandPink.copy(alpha = 0.45f)
+                                            } else {
+                                                LightBorder
+                                            },
+                                            shape = logoShape
+                                        )
                                         .combinedClickable(
                                             onClick = {},
                                             onLongClick = {

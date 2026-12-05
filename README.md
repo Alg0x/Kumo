@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.3.0`):** [Kumo-v1.3.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.3.0/Kumo-v1.3.0.apk)
+- **Direct download (`v1.4.0`):** [Kumo-v1.4.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.4.0/Kumo-v1.4.0.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -26,7 +26,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - Two clean bottom tabs: **Videos** (unified all-videos timeline across your device) and **Biblioteca** (Bento quick cards for Trash & Vault + configurable folder views).
   - **Biblioteca View Modes (1–3 columns):** Switch folders between rows (`1 col`), medium albums (`2 cols`), or compact tiles (`3 cols`) via toolbar button or pinch-to-zoom, while Bento utility cards remain symmetrical.
   - **Clean TopAppBar & `⋮` Overflow Menu:** Quick access to **Favoritos (`N`)**, **Light / Dark theme toggle** (true `#000000` AMOLED dark & soft `#FFF9FB` light with `#FF0066` flamingo branding), and **Refresh library**.
-  - Tactile press-scale animations, edge-to-edge rounded thumbnails (`14.dp`), pull-to-refresh (`PullToRefreshBox`), and an adaptive monoline flamingo icon.
+  - Tactile press-scale animations, edge-to-edge rounded thumbnails (`14.dp`), pull-to-refresh (`PullToRefreshBox`), and an adaptive inverted monoline flamingo icon (`#000000` background with `#FF0066` pink silhouette).
 
 - **Interactive Media Library, Favorites & File Manager (`MediaStore` + Scoped Storage)**
   - **Timeline & Date Headers:** Groups all device videos by *Hoy*, *Ayer*, *Esta semana*, and month/year when sorted by Date.
@@ -46,6 +46,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - **Instant Playback Startup:** Prepares ExoPlayer immediately (`<300 ms`) and resolves matching `.srt`/`.vtt` subtitles lazily in the background (`Dispatchers.IO`) for the active video only.
   - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, Shuffle, and 3-state Repeat (*Off / Repeat All / Repeat One*).
   - Manual `.srt`/`.vtt` picker via `ActivityResultContracts.OpenDocument`.
+  - **Hold-to-2x Turbo Speed:** Press and hold anywhere on the player screen to temporarily boost playback to `2.0x` (with a pulsing `» 2.0x` pill and haptic tick); release to automatically restore your previous speed.
   - Left/right vertical swipes for brightness & volume, double-tap `±10s` seek, Touch Lock, and manual orientation toggle.
 
 ---

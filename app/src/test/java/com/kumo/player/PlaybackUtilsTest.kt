@@ -2,10 +2,13 @@ package com.kumo.player
 
 import androidx.media3.common.MimeTypes
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.player.HoldSpeedUtils
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.RepeatModeState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackUtilsTest {
@@ -98,5 +101,30 @@ class PlaybackUtilsTest {
         assertEquals(30_000L, folders[1].totalDurationMs)
         assertEquals("alpha.mp4", folders[1].videos[0].displayName)
         assertEquals("zeta.mp4", folders[1].videos[1].displayName)
+    }
+
+    @Test
+    fun holdSpeedUtils_handlesStartEndGuardsAndIdempotency() {
+        val holdFrom1x = HoldSpeedUtils.startHold(currentSpeed = 1.0f, isPlaying = true, isLocked = false)
+        assertTrue(holdFrom1x.isActive)
+        assertEquals(2.0f, holdFrom1x.targetSpeed ?: 0f, 0.0001f)
+        assertEquals(1.0f, HoldSpeedUtils.endHold(holdFrom1x.speedBeforeHold) ?: 0f, 0.0001f)
+
+        val holdFrom125x = HoldSpeedUtils.startHold(currentSpeed = 1.25f, isPlaying = true, isLocked = false)
+        assertTrue(holdFrom125x.isActive)
+        assertEquals(2.0f, holdFrom125x.targetSpeed ?: 0f, 0.0001f)
+        assertEquals(1.25f, HoldSpeedUtils.endHold(holdFrom125x.speedBeforeHold) ?: 0f, 0.0001f)
+
+        val holdAt2x = HoldSpeedUtils.startHold(currentSpeed = 2.0f, isPlaying = true, isLocked = false)
+        assertFalse(holdAt2x.isActive)
+        assertNull(holdAt2x.speedBeforeHold)
+
+        val holdLocked = HoldSpeedUtils.startHold(currentSpeed = 1.0f, isPlaying = true, isLocked = true)
+        assertFalse(holdLocked.isActive)
+
+        val holdPaused = HoldSpeedUtils.startHold(currentSpeed = 1.0f, isPlaying = false, isLocked = false)
+        assertFalse(holdPaused.isActive)
+
+        assertNull(HoldSpeedUtils.endHold(null))
     }
 }

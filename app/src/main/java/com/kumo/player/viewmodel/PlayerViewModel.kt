@@ -13,6 +13,7 @@ import com.kumo.player.data.model.VaultVideoItem
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.player.GestureFeedback
 import com.kumo.player.player.GestureFeedbackType
+import com.kumo.player.player.HoldSpeedUtils
 import com.kumo.player.player.KumoPlayerController
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.PlayerUiState
@@ -52,6 +53,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var isUserScrubbing = false
     private var isReleased = false
     private var loadedPlaylistKey: String? = null
+    private var speedBeforeHold: Float? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -66,6 +68,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) {
+                endHoldSpeed()
+            }
             val isBuffering = playbackState == Player.STATE_BUFFERING
             val duration = controller.exoPlayer.duration.takeIf { it > 0L }
                 ?: _uiState.value.currentVideo?.durationMs
@@ -91,6 +96,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            endHoldSpeed()
             _uiState.update {
                 it.copy(
                     isPlaying = false,
@@ -195,9 +201,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectPlaybackSpeed(speed: Float) {
+        endHoldSpeed()
         controller.setPlaybackSpeed(speed)
         _uiState.update { it.copy(playbackSpeed = speed) }
         onUserInteraction()
+    }
+
+    fun startHoldSpeed() {
+        val state = _uiState.value
+        if (state.isHoldSpeedActive) return
+        val transition = HoldSpeedUtils.startHold(
+            currentSpeed = state.playbackSpeed,
+            isPlaying = state.isPlaying,
+            isLocked = state.isLocked
+        )
+        if (!transition.isActive || transition.targetSpeed == null) return
+        speedBeforeHold = transition.speedBeforeHold
+        controller.setPlaybackSpeed(transition.targetSpeed)
+        _uiState.update { it.copy(isHoldSpeedActive = true) }
+    }
+
+    fun endHoldSpeed() {
+        val restoreSpeed = HoldSpeedUtils.endHold(speedBeforeHold)
+        speedBeforeHold = null
+        if (restoreSpeed != null) {
+            controller.setPlaybackSpeed(restoreSpeed)
+        }
+        if (_uiState.value.isHoldSpeedActive) {
+            _uiState.update { it.copy(isHoldSpeedActive = false) }
+        }
     }
 
     fun cyclePlaybackSpeed() {
@@ -290,6 +322,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun lockScreen() {
+        endHoldSpeed()
         hudAutoHideJob?.cancel()
         _uiState.update {
             it.copy(
@@ -337,6 +370,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onHostPause() {
+        endHoldSpeed()
         controller.pause()
     }
 
@@ -346,6 +380,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun releasePlayer() {
         if (isReleased) return
+        endHoldSpeed()
         isReleased = true
         hudAutoHideJob?.cancel()
         unlockAutoHideJob?.cancel()

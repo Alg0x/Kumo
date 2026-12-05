@@ -56,8 +56,36 @@ data class PlayerUiState(
     val isLocked: Boolean = false,
     val isUnlockButtonVisible: Boolean = false,
     val isLandscape: Boolean = false,
+    val isHoldSpeedActive: Boolean = false,
     val errorMessage: String? = null
 )
+
+data class HoldSpeedTransition(
+    val isActive: Boolean,
+    val speedBeforeHold: Float? = null,
+    val targetSpeed: Float? = null
+)
+
+object HoldSpeedUtils {
+    const val HOLD_TARGET_SPEED = 2.0f
+
+    fun startHold(
+        currentSpeed: Float,
+        isPlaying: Boolean,
+        isLocked: Boolean
+    ): HoldSpeedTransition {
+        if (!isPlaying || isLocked || currentSpeed >= HOLD_TARGET_SPEED) {
+            return HoldSpeedTransition(isActive = false)
+        }
+        return HoldSpeedTransition(
+            isActive = true,
+            speedBeforeHold = currentSpeed,
+            targetSpeed = HOLD_TARGET_SPEED
+        )
+    }
+
+    fun endHold(speedBeforeHold: Float?): Float? = speedBeforeHold
+}
 
 object PlaybackUtils {
 

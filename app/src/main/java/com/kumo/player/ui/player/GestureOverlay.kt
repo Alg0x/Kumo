@@ -3,20 +3,30 @@ package com.kumo.player.ui.player
 import android.app.Activity
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -31,13 +41,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kumo.player.player.GestureFeedback
@@ -55,49 +69,83 @@ private enum class DragSide {
 @Composable
 fun GestureOverlay(
     isLocked: Boolean,
+    isPlaying: Boolean,
+    isHoldSpeedActive: Boolean,
     activity: Activity?,
     audioManager: AudioManager,
     gestureFeedback: GestureFeedback?,
     onSingleTap: () -> Unit,
     onDoubleTapLeft: () -> Unit,
     onDoubleTapRight: () -> Unit,
+    onHoldSpeedStart: () -> Unit,
+    onHoldSpeedEnd: () -> Unit,
     onBrightnessChanged: (Float) -> Unit,
     onVolumeChanged: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     val edgeMarginPx = with(LocalDensity.current) { 40.dp.toPx() }
+    val haptic = LocalHapticFeedback.current
+
+    val currentIsLocked by rememberUpdatedState(isLocked)
+    val currentIsPlaying by rememberUpdatedState(isPlaying)
+    val currentIsHoldActive by rememberUpdatedState(isHoldSpeedActive)
+    val currentOnSingleTap by rememberUpdatedState(onSingleTap)
+    val currentOnDoubleTapLeft by rememberUpdatedState(onDoubleTapLeft)
+    val currentOnDoubleTapRight by rememberUpdatedState(onDoubleTapRight)
+    val currentOnHoldStart by rememberUpdatedState(onHoldSpeedStart)
+    val currentOnHoldEnd by rememberUpdatedState(onHoldSpeedEnd)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { containerSize = it }
-            .pointerInput(isLocked) {
+            .pointerInput(Unit) {
+                var holdTriggered = false
                 detectTapGestures(
-                    onTap = { onSingleTap() },
+                    onPress = {
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            if (holdTriggered) {
+                                holdTriggered = false
+                                currentOnHoldEnd()
+                            }
+                        }
+                    },
+                    onLongPress = {
+                        if (!currentIsLocked && currentIsPlaying) {
+                            holdTriggered = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnHoldStart()
+                        }
+                    },
+                    onTap = { currentOnSingleTap() },
                     onDoubleTap = { offset ->
-                        if (isLocked) {
-                            onSingleTap()
+                        if (currentIsLocked) {
+                            currentOnSingleTap()
                             return@detectTapGestures
                         }
                         val midX = size.width / 2f
                         if (offset.x < midX) {
-                            onDoubleTapLeft()
+                            currentOnDoubleTapLeft()
                         } else {
-                            onDoubleTapRight()
+                            currentOnDoubleTapRight()
                         }
                     }
                 )
             }
-            .pointerInput(isLocked) {
-                if (isLocked) return@pointerInput
-
+            .pointerInput(Unit) {
                 var activeSide: DragSide? = null
                 var currentBrightness = 0.5f
                 var currentVolume = 0.5f
 
                 detectVerticalDragGestures(
                     onDragStart = { startOffset ->
+                        if (currentIsLocked || currentIsHoldActive) {
+                            activeSide = null
+                            return@detectVerticalDragGestures
+                        }
                         val height = size.height.toFloat()
                         if (startOffset.y < edgeMarginPx || startOffset.y > height - edgeMarginPx) {
                             activeSide = null
@@ -112,6 +160,10 @@ fun GestureOverlay(
                         }
                     },
                     onVerticalDrag = { change, dragAmount ->
+                        if (currentIsLocked || currentIsHoldActive) {
+                            activeSide = null
+                            return@detectVerticalDragGestures
+                        }
                         val side = activeSide ?: return@detectVerticalDragGestures
                         change.consume()
                         val usableHeight = (size.height.toFloat() * 0.65f).coerceAtLeast(200f)
@@ -143,6 +195,18 @@ fun GestureOverlay(
             }
     ) {
         AnimatedVisibility(
+            visible = isHoldSpeedActive && !isLocked,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .safeDrawingPadding()
+                .padding(top = 18.dp)
+        ) {
+            HoldSpeedPill()
+        }
+
+        AnimatedVisibility(
             visible = gestureFeedback != null,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -152,6 +216,44 @@ fun GestureOverlay(
                 GestureFeedbackPill(feedback = feedback)
             }
         }
+    }
+}
+
+@Composable
+private fun HoldSpeedPill() {
+    val infiniteTransition = rememberInfiniteTransition(label = "hold_speed_pulse")
+    val iconPulse by infiniteTransition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hold_speed_alpha"
+    )
+
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(KumoHudScrim)
+            .border(1.dp, KumoPlayerAccent.copy(alpha = 0.5f), CircleShape)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.FastForward,
+            contentDescription = "Velocidad 2.0x",
+            tint = KumoPlayerAccent,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer { alpha = iconPulse }
+        )
+        Text(
+            text = "2.0x",
+            style = MaterialTheme.typography.labelLarge,
+            color = KumoPlayerTextPrimary
+        )
     }
 }
 
