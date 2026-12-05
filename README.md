@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.4.0`):** [Kumo-v1.4.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.4.0/Kumo-v1.4.0.apk)
+- **Direct download (`v1.4.1`):** [Kumo-v1.4.1.apk](https://github.com/Alg0x/Kumo/releases/download/v1.4.1/Kumo-v1.4.1.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -44,7 +44,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 - **Instant-Start Edge-to-Edge Playback, Subtitles & Gestures**
   - **Instant Playback Startup:** Prepares ExoPlayer immediately (`<300 ms`) and resolves matching `.srt`/`.vtt` subtitles lazily in the background (`Dispatchers.IO`) for the active video only.
-  - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, Shuffle, and 3-state Repeat (*Off / Repeat All / Repeat One*).
+  - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, and Material 3 Expressive pink pill controls for **Shuffle**, **3-State Repeat** (*Off / List / One*), and **Manual Orientation** (*Portrait / Landscape*).
   - Manual `.srt`/`.vtt` picker via `ActivityResultContracts.OpenDocument`.
   - **Hold-to-2x Turbo Speed:** Press and hold anywhere on the player screen to temporarily boost playback to `2.0x` (with a pulsing `» 2.0x` pill and haptic tick); release to automatically restore your previous speed.
   - Left/right vertical swipes for brightness & volume, double-tap `±10s` seek, Touch Lock, and manual orientation toggle.

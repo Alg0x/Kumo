@@ -1,9 +1,17 @@
 package com.kumo.player.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,11 +73,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.PlayerUiState
 import com.kumo.player.player.RepeatModeState
+import com.kumo.player.ui.theme.DarkOnPrimaryContainer
 import com.kumo.player.ui.theme.DarkSurface
 import com.kumo.player.ui.theme.DarkSurfaceVariant
 import com.kumo.player.ui.theme.KumoHudScrim
@@ -317,6 +340,7 @@ fun PlayerHudOverlay(
 
                 // Bottom Bar (SeekBar + Shuffle / Repeat / Orientation)
                 Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
@@ -366,73 +390,57 @@ fun PlayerHudOverlay(
                         )
                     }
 
+                    Spacer(modifier = Modifier.height(4.dp))
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 520.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Shuffle
-                        IconButton(onClick = onToggleShuffle) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Modo aleatorio",
-                                tint = if (uiState.isShuffleEnabled) {
-                                    KumoPlayerAccent
-                                } else {
-                                    KumoPlayerTextSecondary
-                                }
-                            )
-                        }
+                        ExpressivePlayerPillButton(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.Shuffle,
+                            label = "Aleatorio",
+                            isActive = uiState.isShuffleEnabled,
+                            contentDescription = if (uiState.isShuffleEnabled) {
+                                "Modo aleatorio activado"
+                            } else {
+                                "Activar modo aleatorio"
+                            },
+                            onClick = onToggleShuffle
+                        )
 
-                        // Repeat 3-state selector
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                        ) {
-                            IconButton(onClick = onCycleRepeat) {
-                                val repeatIcon = if (uiState.repeatMode == RepeatModeState.ONE) {
-                                    Icons.Rounded.RepeatOne
-                                } else {
-                                    Icons.Rounded.Repeat
-                                }
-                                val repeatTint = if (uiState.repeatMode == RepeatModeState.OFF) {
-                                    KumoPlayerTextSecondary
-                                } else {
-                                    KumoPlayerAccent
-                                }
-                                Icon(
-                                    imageVector = repeatIcon,
-                                    contentDescription = uiState.repeatMode.label,
-                                    tint = repeatTint
-                                )
-                            }
-                            Text(
-                                text = uiState.repeatMode.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.repeatMode == RepeatModeState.OFF) {
-                                    KumoPlayerTextSecondary
-                                } else {
-                                    KumoPlayerAccent
-                                }
-                            )
-                        }
+                        ExpressivePlayerPillButton(
+                            modifier = Modifier.weight(1f),
+                            icon = if (uiState.repeatMode == RepeatModeState.ONE) {
+                                Icons.Rounded.RepeatOne
+                            } else {
+                                Icons.Rounded.Repeat
+                            },
+                            label = when (uiState.repeatMode) {
+                                RepeatModeState.OFF -> "Sin rep."
+                                RepeatModeState.ALL -> "Lista"
+                                RepeatModeState.ONE -> "Uno"
+                            },
+                            isActive = uiState.repeatMode != RepeatModeState.OFF,
+                            contentDescription = uiState.repeatMode.label,
+                            onClick = onCycleRepeat
+                        )
 
-                        // Manual Orientation toggle
-                        IconButton(onClick = onToggleOrientation) {
-                            Icon(
-                                imageVector = Icons.Rounded.ScreenRotation,
-                                contentDescription = if (uiState.isLandscape) {
-                                    "Cambiar a vertical"
-                                } else {
-                                    "Cambiar a horizontal"
-                                },
-                                tint = if (uiState.isLandscape) {
-                                    KumoPlayerAccent
-                                } else {
-                                    KumoPlayerTextPrimary
-                                }
-                            )
-                        }
+                        ExpressivePlayerPillButton(
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Rounded.ScreenRotation,
+                            label = if (uiState.isLandscape) "Vertical" else "Horizontal",
+                            isActive = uiState.isLandscape,
+                            contentDescription = if (uiState.isLandscape) {
+                                "Cambiar a vertical"
+                            } else {
+                                "Cambiar a horizontal"
+                            },
+                            onClick = onToggleOrientation
+                        )
                     }
                 }
             }
@@ -499,5 +507,106 @@ fun PlayerHudOverlay(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ExpressivePlayerPillButton(
+    icon: ImageVector,
+    label: String,
+    isActive: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
+
+    val cornerRadius by animateDpAsState(
+        targetValue = when {
+            isPressed -> 11.dp
+            isActive -> 14.dp
+            else -> 22.dp
+        },
+        animationSpec = spring(
+            dampingRatio = 0.65f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "expressive_pill_corner"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "expressive_pill_scale"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isActive) {
+            KumoPlayerAccent.copy(alpha = 0.92f)
+        } else {
+            KumoPlayerAccent.copy(alpha = 0.14f)
+        },
+        label = "expressive_pill_container"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) {
+            DarkOnPrimaryContainer
+        } else {
+            KumoPlayerAccent.copy(alpha = 0.55f)
+        },
+        label = "expressive_pill_border"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isActive) Color.White else DarkOnPrimaryContainer,
+        label = "expressive_pill_content"
+    )
+    val borderWidth = if (isActive) 1.5.dp else 1.2.dp
+
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(borderWidth, borderColor),
+        modifier = modifier
+            .heightIn(min = 42.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .semantics {
+                role = Role.Button
+                selected = isActive
+                this.contentDescription = contentDescription
+            }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
