@@ -5,6 +5,7 @@ import androidx.media3.common.MimeTypes
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
 import java.util.Locale
+import kotlin.math.abs
 
 enum class RepeatModeState(val label: String) {
     OFF("Sin repetición"),
@@ -87,9 +88,54 @@ object HoldSpeedUtils {
     fun endHold(speedBeforeHold: Float?): Float? = speedBeforeHold
 }
 
+data class PositionResolution(
+    val displayedPositionMs: Long,
+    val shouldClearPendingSeek: Boolean
+)
+
 object PlaybackUtils {
 
     val SUPPORTED_SPEEDS: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
+    const val PENDING_SEEK_CONVERGENCE_TOLERANCE_MS = 1_500L
+    const val PENDING_SEEK_TIMEOUT_MS = 750L
+
+    fun resolveDisplayedPositionMs(
+        isUserScrubbing: Boolean,
+        currentUiPositionMs: Long,
+        playerPositionMs: Long,
+        pendingSeekTargetMs: Long?,
+        nowElapsedMs: Long,
+        pendingSeekDeadlineMs: Long
+    ): PositionResolution {
+        val safeUiPos = currentUiPositionMs.coerceAtLeast(0L)
+        val safePlayerPos = playerPositionMs.coerceAtLeast(0L)
+        if (isUserScrubbing) {
+            return PositionResolution(
+                displayedPositionMs = safeUiPos,
+                shouldClearPendingSeek = false
+            )
+        }
+        if (pendingSeekTargetMs != null) {
+            val safeTarget = pendingSeekTargetMs.coerceAtLeast(0L)
+            val converged = abs(safePlayerPos - safeTarget) <= PENDING_SEEK_CONVERGENCE_TOLERANCE_MS
+            val timedOut = nowElapsedMs >= pendingSeekDeadlineMs
+            return if (!converged && !timedOut) {
+                PositionResolution(
+                    displayedPositionMs = safeTarget,
+                    shouldClearPendingSeek = false
+                )
+            } else {
+                PositionResolution(
+                    displayedPositionMs = safePlayerPos,
+                    shouldClearPendingSeek = true
+                )
+            }
+        }
+        return PositionResolution(
+            displayedPositionMs = safePlayerPos,
+            shouldClearPendingSeek = false
+        )
+    }
 
     fun formatTime(millis: Long): String {
         val safeMs = millis.coerceAtLeast(0L)

@@ -3,6 +3,7 @@ package com.kumo.player.viewmodel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -51,6 +52,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val checkedSubtitleVideoIds = mutableSetOf<Long>()
     private val manualSubtitleVideoIds = mutableSetOf<Long>()
     private var isUserScrubbing = false
+    private var latestScrubPositionMs: Long? = null
+    private var pendingSeekTargetMs: Long? = null
+    private var pendingSeekDeadlineMs: Long = 0L
     private var isReleased = false
     private var loadedPlaylistKey: String? = null
     private var speedBeforeHold: Float? = null
@@ -75,16 +79,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val duration = controller.exoPlayer.duration.takeIf { it > 0L }
                 ?: _uiState.value.currentVideo?.durationMs
                 ?: 0L
+            val resolvedPos = resolvePosition(
+                playerPositionMs = controller.exoPlayer.currentPosition,
+                currentUiPositionMs = _uiState.value.currentPositionMs
+            )
             _uiState.update {
                 it.copy(
                     isBuffering = isBuffering,
                     durationMs = duration,
-                    currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+                    currentPositionMs = resolvedPos
                 )
             }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            clearPendingSeek()
+            isUserScrubbing = false
+            latestScrubPositionMs = null
             syncCurrentVideoFromPlayer()
             _uiState.value.currentVideo?.let { video ->
                 resolveSubtitleForCurrentVideoAsync(video)
@@ -97,6 +108,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onPlayerError(error: PlaybackException) {
             endHoldSpeed()
+            clearPendingSeek()
+            isUserScrubbing = false
+            latestScrubPositionMs = null
             _uiState.update {
                 it.copy(
                     isPlaying = false,
@@ -118,6 +132,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (loadedPlaylistKey == requestKey) return
         loadedPlaylistKey = requestKey
 
+        clearPendingSeek()
+        isUserScrubbing = false
+        latestScrubPositionMs = null
         val initialVideo = videos[safeIndex]
         _uiState.update {
             it.copy(
@@ -163,25 +180,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onScrubStart() {
-        isUserScrubbing = true
+        if (!isUserScrubbing) {
+            isUserScrubbing = true
+            latestScrubPositionMs = null
+            clearPendingSeek()
+        }
         hudAutoHideJob?.cancel()
     }
 
     fun onScrubChange(positionMs: Long) {
-        _uiState.update { it.copy(currentPositionMs = positionMs.coerceAtLeast(0L)) }
+        val clamped = clampPositionToDuration(positionMs)
+        latestScrubPositionMs = clamped
+        _uiState.update { it.copy(currentPositionMs = clamped) }
     }
 
     fun onScrubFinish(positionMs: Long) {
+        if (!isUserScrubbing && latestScrubPositionMs == null) {
+            onUserInteraction()
+            return
+        }
+        val targetMs = clampPositionToDuration(latestScrubPositionMs ?: positionMs)
+        latestScrubPositionMs = null
         isUserScrubbing = false
-        controller.seekTo(positionMs)
-        _uiState.update { it.copy(currentPositionMs = positionMs.coerceAtLeast(0L)) }
+        setPendingSeek(targetMs)
+        controller.seekTo(targetMs)
+        _uiState.update { it.copy(currentPositionMs = targetMs) }
         onUserInteraction()
     }
 
     fun seekBackward10s() {
         controller.seekBackward10s()
+        val targetPos = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+        setPendingSeek(targetPos)
         _uiState.update {
-            it.copy(currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L))
+            it.copy(currentPositionMs = targetPos)
         }
         showGestureFeedback(
             type = GestureFeedbackType.SEEK_BACKWARD,
@@ -191,8 +223,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun seekForward10s() {
         controller.seekForward10s()
+        val targetPos = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+        setPendingSeek(targetPos)
         _uiState.update {
-            it.copy(currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L))
+            it.copy(currentPositionMs = targetPos)
         }
         showGestureFeedback(
             type = GestureFeedbackType.SEEK_FORWARD,
@@ -370,6 +404,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onHostPause() {
+        isUserScrubbing = false
+        latestScrubPositionMs = null
         endHoldSpeed()
         controller.pause()
     }
@@ -381,6 +417,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun releasePlayer() {
         if (isReleased) return
         endHoldSpeed()
+        clearPendingSeek()
+        isUserScrubbing = false
+        latestScrubPositionMs = null
         isReleased = true
         hudAutoHideJob?.cancel()
         unlockAutoHideJob?.cancel()
@@ -435,13 +474,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val duration = controller.exoPlayer.duration.takeIf { it > 0L }
             ?: video?.durationMs
             ?: 0L
+        val resolvedPos = resolvePosition(
+            playerPositionMs = controller.exoPlayer.currentPosition,
+            currentUiPositionMs = _uiState.value.currentPositionMs
+        )
 
         _uiState.update {
             it.copy(
                 currentIndex = index,
                 currentVideo = video,
                 durationMs = duration,
-                currentPositionMs = controller.exoPlayer.currentPosition.coerceAtLeast(0L),
+                currentPositionMs = resolvedPos,
                 activeSubtitle = video?.let { v -> controller.subtitleForVideo(v.id) }
             )
         }
@@ -452,12 +495,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         progressPollingJob = viewModelScope.launch {
             while (isActive) {
                 if (!isUserScrubbing) {
-                    val pos = controller.exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val resolvedPos = resolvePosition(
+                        playerPositionMs = controller.exoPlayer.currentPosition,
+                        currentUiPositionMs = _uiState.value.currentPositionMs
+                    )
                     val dur = controller.exoPlayer.duration.takeIf { it > 0L }
                         ?: _uiState.value.durationMs
                     _uiState.update {
                         it.copy(
-                            currentPositionMs = pos,
+                            currentPositionMs = resolvedPos,
                             durationMs = dur
                         )
                     }
@@ -465,6 +511,43 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(PROGRESS_POLL_INTERVAL_MS)
             }
         }
+    }
+
+    private fun clampPositionToDuration(positionMs: Long): Long {
+        val effectiveDuration = _uiState.value.durationMs.coerceAtLeast(0L)
+        return if (effectiveDuration > 0L) {
+            positionMs.coerceIn(0L, effectiveDuration)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+    }
+
+    private fun setPendingSeek(targetMs: Long) {
+        pendingSeekTargetMs = targetMs.coerceAtLeast(0L)
+        pendingSeekDeadlineMs = SystemClock.elapsedRealtime() + PlaybackUtils.PENDING_SEEK_TIMEOUT_MS
+    }
+
+    private fun clearPendingSeek() {
+        pendingSeekTargetMs = null
+        pendingSeekDeadlineMs = 0L
+    }
+
+    private fun resolvePosition(
+        playerPositionMs: Long,
+        currentUiPositionMs: Long
+    ): Long {
+        val resolution = PlaybackUtils.resolveDisplayedPositionMs(
+            isUserScrubbing = isUserScrubbing,
+            currentUiPositionMs = currentUiPositionMs,
+            playerPositionMs = playerPositionMs,
+            pendingSeekTargetMs = pendingSeekTargetMs,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            pendingSeekDeadlineMs = pendingSeekDeadlineMs
+        )
+        if (resolution.shouldClearPendingSeek) {
+            clearPendingSeek()
+        }
+        return resolution.displayedPositionMs
     }
 
     private fun scheduleHudAutoHide() {

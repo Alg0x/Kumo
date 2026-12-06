@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +66,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -116,10 +121,25 @@ fun PlayerHudOverlay(
     onCycleRepeat: () -> Unit,
     onLockScreen: () -> Unit,
     onUnlockScreen: () -> Unit,
-    onToggleOrientation: () -> Unit
+    onToggleOrientation: () -> Unit,
+    onHudInteraction: () -> Unit = {}
 ) {
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
+    var isLocalScrubbing by remember(uiState.currentVideo?.id) { mutableStateOf(false) }
+    var localScrubPositionMs by remember(uiState.currentVideo?.id) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(uiState.isLocked, uiState.isHudVisible) {
+        if (uiState.isLocked || !uiState.isHudVisible) {
+            isLocalScrubbing = false
+        }
+    }
+
+    LaunchedEffect(showSpeedMenu, showSubtitleDialog, uiState.isHudVisible) {
+        if ((showSpeedMenu || showSubtitleDialog) && !uiState.isHudVisible && !uiState.isLocked) {
+            onHudInteraction()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Locked mode: only show floating unlock button briefly on tap
@@ -165,6 +185,7 @@ fun PlayerHudOverlay(
                                 listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)
                             )
                         )
+                        .consumeOrphanHudGestures(onHudInteraction)
                         .safeDrawingPadding()
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -208,7 +229,12 @@ fun PlayerHudOverlay(
 
                     // Playback speed selector
                     Box {
-                        TextButton(onClick = { showSpeedMenu = true }) {
+                        TextButton(
+                            onClick = {
+                                showSpeedMenu = true
+                                onHudInteraction()
+                            }
+                        ) {
                             Text(
                                 text = "${uiState.playbackSpeed}x",
                                 style = MaterialTheme.typography.labelMedium,
@@ -221,7 +247,10 @@ fun PlayerHudOverlay(
                         }
                         DropdownMenu(
                             expanded = showSpeedMenu,
-                            onDismissRequest = { showSpeedMenu = false },
+                            onDismissRequest = {
+                                showSpeedMenu = false
+                                onHudInteraction()
+                            },
                             containerColor = DarkSurface
                         ) {
                             PlaybackUtils.SUPPORTED_SPEEDS.forEach { speed ->
@@ -246,7 +275,12 @@ fun PlayerHudOverlay(
                     }
 
                     // Subtitles button
-                    IconButton(onClick = { showSubtitleDialog = true }) {
+                    IconButton(
+                        onClick = {
+                            showSubtitleDialog = true
+                            onHudInteraction()
+                        }
+                    ) {
                         val hasSubAndEnabled = uiState.activeSubtitle != null && uiState.subtitlesEnabled
                         Icon(
                             imageVector = if (hasSubAndEnabled) {
@@ -349,18 +383,24 @@ fun PlayerHudOverlay(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                             )
                         )
+                        .consumeOrphanHudGestures(onHudInteraction)
                         .safeDrawingPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     val safeDuration = uiState.durationMs.coerceAtLeast(1L)
-                    val sliderValue = uiState.currentPositionMs.coerceIn(0L, safeDuration).toFloat()
+                    val displayedPositionMs = if (isLocalScrubbing) {
+                        localScrubPositionMs.coerceIn(0L, safeDuration)
+                    } else {
+                        uiState.currentPositionMs.coerceIn(0L, safeDuration)
+                    }
+                    val sliderValue = displayedPositionMs.toFloat()
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = PlaybackUtils.formatTime(uiState.currentPositionMs),
+                            text = PlaybackUtils.formatTime(displayedPositionMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = KumoPlayerTextPrimary
                         )
@@ -368,11 +408,22 @@ fun PlayerHudOverlay(
                         Slider(
                             value = sliderValue,
                             onValueChange = { newValue ->
-                                onScrubStart()
-                                onScrubChange(newValue.toLong())
+                                val targetMs = newValue.toLong().coerceIn(0L, safeDuration)
+                                if (!isLocalScrubbing) {
+                                    isLocalScrubbing = true
+                                    onScrubStart()
+                                }
+                                localScrubPositionMs = targetMs
+                                onScrubChange(targetMs)
                             },
                             onValueChangeFinished = {
-                                onScrubFinish(uiState.currentPositionMs)
+                                if (isLocalScrubbing) {
+                                    val finalPosition = localScrubPositionMs.coerceIn(0L, safeDuration)
+                                    isLocalScrubbing = false
+                                    onScrubFinish(finalPosition)
+                                } else {
+                                    onHudInteraction()
+                                }
                             },
                             valueRange = 0f..safeDuration.toFloat(),
                             colors = SliderDefaults.colors(
@@ -380,7 +431,9 @@ fun PlayerHudOverlay(
                                 activeTrackColor = KumoPlayerAccent,
                                 inactiveTrackColor = DarkSurfaceVariant
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -610,3 +663,22 @@ private fun ExpressivePlayerPillButton(
         }
     }
 }
+
+private fun Modifier.consumeOrphanHudGestures(onHudInteraction: () -> Unit): Modifier =
+    this.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!down.isConsumed) {
+                onHudInteraction()
+                down.consume()
+                do {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { change ->
+                        if (!change.isConsumed) {
+                            change.consume()
+                        }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }

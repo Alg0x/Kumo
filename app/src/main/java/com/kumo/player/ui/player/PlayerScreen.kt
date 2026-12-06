@@ -221,7 +221,8 @@ fun PlayerScreen(
                 onCycleRepeat = viewModel::cycleRepeatMode,
                 onLockScreen = viewModel::lockScreen,
                 onUnlockScreen = viewModel::unlockScreen,
-                onToggleOrientation = viewModel::toggleOrientation
+                onToggleOrientation = viewModel::toggleOrientation,
+                onHudInteraction = viewModel::onUserInteraction
             )
         }
     }

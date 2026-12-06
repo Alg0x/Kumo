@@ -127,4 +127,55 @@ class PlaybackUtilsTest {
 
         assertNull(HoldSpeedUtils.endHold(null))
     }
+
+    @Test
+    fun resolveDisplayedPositionMs_preservesScrubAndPendingSeekWithoutBounce() {
+        // 1. During active scrubbing, polling/state updates must not overwrite UI position
+        val duringScrub = PlaybackUtils.resolveDisplayedPositionMs(
+            isUserScrubbing = true,
+            currentUiPositionMs = 42_000L,
+            playerPositionMs = 5_000L,
+            pendingSeekTargetMs = null,
+            nowElapsedMs = 1_000L,
+            pendingSeekDeadlineMs = 0L
+        )
+        assertEquals(42_000L, duringScrub.displayedPositionMs)
+        assertFalse(duringScrub.shouldClearPendingSeek)
+
+        // 2. While pending seek is active before timeout and player is still far (> 1500ms), keep target
+        val whileSeeking = PlaybackUtils.resolveDisplayedPositionMs(
+            isUserScrubbing = false,
+            currentUiPositionMs = 60_000L,
+            playerPositionMs = 5_000L,
+            pendingSeekTargetMs = 60_000L,
+            nowElapsedMs = 1_200L,
+            pendingSeekDeadlineMs = 1_750L
+        )
+        assertEquals(60_000L, whileSeeking.displayedPositionMs)
+        assertFalse(whileSeeking.shouldClearPendingSeek)
+
+        // 3. Once ExoPlayer converges within 1500ms tolerance, clear pending seek and adopt player position
+        val converged = PlaybackUtils.resolveDisplayedPositionMs(
+            isUserScrubbing = false,
+            currentUiPositionMs = 60_000L,
+            playerPositionMs = 59_100L,
+            pendingSeekTargetMs = 60_000L,
+            nowElapsedMs = 1_300L,
+            pendingSeekDeadlineMs = 1_750L
+        )
+        assertEquals(59_100L, converged.displayedPositionMs)
+        assertTrue(converged.shouldClearPendingSeek)
+
+        // 4. Once deadline expires, clear pending seek and adopt player position even if not converged
+        val timedOut = PlaybackUtils.resolveDisplayedPositionMs(
+            isUserScrubbing = false,
+            currentUiPositionMs = 60_000L,
+            playerPositionMs = 50_000L,
+            pendingSeekTargetMs = 60_000L,
+            nowElapsedMs = 1_750L,
+            pendingSeekDeadlineMs = 1_750L
+        )
+        assertEquals(50_000L, timedOut.displayedPositionMs)
+        assertTrue(timedOut.shouldClearPendingSeek)
+    }
 }
