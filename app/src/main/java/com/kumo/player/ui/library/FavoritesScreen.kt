@@ -71,7 +71,8 @@ import com.kumo.player.viewmodel.LibraryViewModel
 fun FavoritesScreen(
     libraryViewModel: LibraryViewModel,
     onBack: () -> Unit,
-    onVideoClick: (Int) -> Unit
+    onVideoClick: (Int) -> Unit,
+    miniPlayerBar: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
@@ -236,6 +237,19 @@ fun FavoritesScreen(
                         containerColor = MaterialTheme.colorScheme.background
                     )
                 )
+            }
+        },
+        bottomBar = {
+            if (miniPlayerBar != null) {
+                AnimatedVisibility(
+                    visible = !uiState.isSelectionMode,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
+                ) {
+                    Box(modifier = Modifier.navigationBarsPadding()) {
+                        miniPlayerBar()
+                    }
+                }
             }
         }
     ) { innerPadding ->

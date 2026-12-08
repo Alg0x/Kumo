@@ -59,8 +59,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -68,7 +66,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -126,14 +123,6 @@ fun PlayerHudOverlay(
 ) {
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
-    var isLocalScrubbing by remember(uiState.currentVideo?.id) { mutableStateOf(false) }
-    var localScrubPositionMs by remember(uiState.currentVideo?.id) { mutableLongStateOf(0L) }
-
-    LaunchedEffect(uiState.isLocked, uiState.isHudVisible) {
-        if (uiState.isLocked || !uiState.isHudVisible) {
-            isLocalScrubbing = false
-        }
-    }
 
     LaunchedEffect(showSpeedMenu, showSubtitleDialog, uiState.isHudVisible) {
         if ((showSpeedMenu || showSubtitleDialog) && !uiState.isHudVisible && !uiState.isLocked) {
@@ -388,12 +377,7 @@ fun PlayerHudOverlay(
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     val safeDuration = uiState.durationMs.coerceAtLeast(1L)
-                    val displayedPositionMs = if (isLocalScrubbing) {
-                        localScrubPositionMs.coerceIn(0L, safeDuration)
-                    } else {
-                        uiState.currentPositionMs.coerceIn(0L, safeDuration)
-                    }
-                    val sliderValue = displayedPositionMs.toFloat()
+                    val displayedPositionMs = uiState.currentPositionMs.coerceIn(0L, safeDuration)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -405,35 +389,18 @@ fun PlayerHudOverlay(
                             color = KumoPlayerTextPrimary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Slider(
-                            value = sliderValue,
-                            onValueChange = { newValue ->
-                                val targetMs = newValue.toLong().coerceIn(0L, safeDuration)
-                                if (!isLocalScrubbing) {
-                                    isLocalScrubbing = true
-                                    onScrubStart()
-                                }
-                                localScrubPositionMs = targetMs
-                                onScrubChange(targetMs)
-                            },
-                            onValueChangeFinished = {
-                                if (isLocalScrubbing) {
-                                    val finalPosition = localScrubPositionMs.coerceIn(0L, safeDuration)
-                                    isLocalScrubbing = false
-                                    onScrubFinish(finalPosition)
-                                } else {
-                                    onHudInteraction()
-                                }
-                            },
-                            valueRange = 0f..safeDuration.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = KumoPlayerAccent,
-                                activeTrackColor = KumoPlayerAccent,
-                                inactiveTrackColor = DarkSurfaceVariant
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 40.dp)
+                        KumoSeekBar(
+                            positionMs = displayedPositionMs,
+                            durationMs = safeDuration,
+                            onScrubStart = onScrubStart,
+                            onScrubChange = onScrubChange,
+                            onScrubFinish = onScrubFinish,
+                            compact = false,
+                            activeTrackColor = KumoPlayerAccent,
+                            inactiveTrackColor = DarkSurfaceVariant,
+                            thumbColor = KumoPlayerAccent,
+                            showFloatingTimePill = true,
+                            modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(

@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 
 data class LibraryUiState(
     val isLoading: Boolean = false,
+    val hasLoadedOnce: Boolean = false,
     val folders: List<VideoFolder> = emptyList(),
     val allVideos: List<VideoItem> = emptyList(),
     val quickFilter: VideoQuickFilter = VideoQuickFilter.ALL,
@@ -95,6 +96,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                     applyAllVideosTransforms(
                         state.copy(
                             isLoading = false,
+                            hasLoadedOnce = true,
                             folders = folders,
                             allVideos = allVideos,
                             trashCount = trashCount,

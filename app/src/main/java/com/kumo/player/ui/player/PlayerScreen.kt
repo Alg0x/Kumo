@@ -27,7 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.kumo.player.MainActivity
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.player.PipUtils
 import com.kumo.player.player.VideoShareUtils
 import com.kumo.player.ui.player.SystemUiUtils.findActivity
 import com.kumo.player.ui.theme.AmoledBlack
@@ -43,11 +45,14 @@ fun PlayerScreen(
     viewModel: PlayerViewModel,
     onBack: () -> Unit,
     isSecureMode: Boolean = false,
+    resumeCurrent: Boolean = false,
+    isInPipMode: Boolean = false,
     favoriteIds: Set<Long> = emptySet(),
     onToggleFavorite: ((Long) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val mainActivity = activity as? MainActivity
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -71,8 +76,8 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(folderKey, videos, initialIndex) {
-        if (videos.isNotEmpty()) {
+    LaunchedEffect(folderKey, videos, initialIndex, resumeCurrent) {
+        if (!resumeCurrent && videos.isNotEmpty()) {
             viewModel.loadPlaylist(
                 videos = videos,
                 startIndex = initialIndex,
@@ -81,10 +86,33 @@ fun PlayerScreen(
         }
     }
 
-    // Sync manual orientation
-    LaunchedEffect(uiState.isLandscape) {
-        activity?.let {
-            SystemUiUtils.setManualOrientation(it, uiState.isLandscape)
+    // Sync Picture-in-Picture configuration
+    LaunchedEffect(
+        mainActivity,
+        isSecureMode,
+        uiState.isPlaying,
+        uiState.currentVideo?.id,
+        uiState.currentVideo?.width,
+        uiState.currentVideo?.height
+    ) {
+        val eligible = PipUtils.isPipEligible(
+            isPlayerRoute = true,
+            isSecureMode = isSecureMode,
+            isPlaying = uiState.isPlaying
+        )
+        mainActivity?.updatePipConfig(
+            eligible = eligible,
+            videoWidth = uiState.currentVideo?.width ?: 0,
+            videoHeight = uiState.currentVideo?.height ?: 0
+        )
+    }
+
+    // Sync manual orientation (disabled while in PiP)
+    LaunchedEffect(uiState.isLandscape, isInPipMode) {
+        if (!isInPipMode) {
+            activity?.let {
+                SystemUiUtils.setManualOrientation(it, uiState.isLandscape)
+            }
         }
     }
 
@@ -106,7 +134,7 @@ fun PlayerScreen(
     }
 
     // Lifecycle management & Immersive Edge-to-Edge cleanup
-    DisposableEffect(lifecycleOwner, activity) {
+    DisposableEffect(lifecycleOwner, activity, isSecureMode) {
         activity?.window?.let { SystemUiUtils.enterImmersiveMode(it) }
 
         val observer = LifecycleEventObserver { _, event ->
@@ -114,7 +142,17 @@ fun PlayerScreen(
                 Lifecycle.Event.ON_RESUME -> {
                     activity?.window?.let { SystemUiUtils.enterImmersiveMode(it) }
                 }
-                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (isSecureMode) {
+                        viewModel.endHoldSpeed()
+                        viewModel.onHostPause()
+                    } else if (activity?.isInPictureInPictureMode == true) {
+                        viewModel.onEnterPipMode()
+                    } else {
+                        viewModel.endHoldSpeed()
+                        viewModel.onHostPause()
+                    }
+                }
                 Lifecycle.Event.ON_STOP -> {
                     viewModel.endHoldSpeed()
                     viewModel.onHostPause()
@@ -127,22 +165,27 @@ fun PlayerScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.endHoldSpeed()
+            mainActivity?.updatePipConfig(eligible = false, videoWidth = 0, videoHeight = 0)
             activity?.let { act ->
                 act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 SystemUiUtils.resetWindowBrightness(act)
                 SystemUiUtils.exitImmersiveMode(act.window)
                 SystemUiUtils.restoreOrientation(act)
             }
-            viewModel.releasePlayer()
+            if (isSecureMode) {
+                viewModel.releasePlayer()
+            }
         }
     }
+
+    val hasPlayableContent = videos.isNotEmpty() || (resumeCurrent && uiState.currentVideo != null)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(AmoledBlack)
     ) {
-        if (videos.isEmpty()) {
+        if (!hasPlayableContent) {
             Text(
                 text = "No se encontró el video seleccionado.",
                 color = KumoPlayerTextPrimary,
@@ -166,64 +209,67 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            GestureOverlay(
-                isLocked = uiState.isLocked,
-                isPlaying = uiState.isPlaying,
-                isHoldSpeedActive = uiState.isHoldSpeedActive,
-                activity = activity,
-                audioManager = audioManager,
-                gestureFeedback = gestureFeedback,
-                onSingleTap = viewModel::toggleHudVisibility,
-                onDoubleTapLeft = viewModel::seekBackward10s,
-                onDoubleTapRight = viewModel::seekForward10s,
-                onHoldSpeedStart = viewModel::startHoldSpeed,
-                onHoldSpeedEnd = viewModel::endHoldSpeed,
-                onBrightnessChanged = viewModel::showBrightnessFeedback,
-                onVolumeChanged = viewModel::showVolumeFeedback
-            )
+            if (!isInPipMode) {
+                GestureOverlay(
+                    isLocked = uiState.isLocked,
+                    isPlaying = uiState.isPlaying,
+                    isHoldSpeedActive = uiState.isHoldSpeedActive,
+                    activity = activity,
+                    audioManager = audioManager,
+                    gestureFeedback = gestureFeedback,
+                    onSingleTap = viewModel::toggleHudVisibility,
+                    onDoubleTapLeft = viewModel::seekBackward10s,
+                    onDoubleTapRight = viewModel::seekForward10s,
+                    onHoldSpeedStart = viewModel::startHoldSpeed,
+                    onHoldSpeedEnd = viewModel::endHoldSpeed,
+                    onBrightnessChanged = viewModel::showBrightnessFeedback,
+                    onVolumeChanged = viewModel::showVolumeFeedback
+                )
 
-            val currentVideo = uiState.currentVideo
-            val isFavorite = currentVideo != null && currentVideo.id in favoriteIds
-            PlayerHudOverlay(
-                uiState = uiState,
-                isFavorite = isFavorite,
-                onToggleFavorite = if (!isSecureMode && onToggleFavorite != null && currentVideo != null) {
-                    { onToggleFavorite(currentVideo.id) }
-                } else {
-                    null
-                },
-                onShare = if (!isSecureMode && currentVideo != null) {
-                    {
-                        if (!VideoShareUtils.shareVideos(context, listOf(currentVideo))) {
-                            Toast.makeText(
-                                context,
-                                "No se pudo compartir el video",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                val currentVideo = uiState.currentVideo
+                val isFavorite = currentVideo != null && currentVideo.id in favoriteIds
+                PlayerHudOverlay(
+                    uiState = uiState,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = if (!isSecureMode && onToggleFavorite != null && currentVideo != null) {
+                        { onToggleFavorite(currentVideo.id) }
+                    } else {
+                        null
+                    },
+                    onShare = if (!isSecureMode && currentVideo != null) {
+                        {
+                            if (!VideoShareUtils.shareVideos(context, listOf(currentVideo))) {
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo compartir el video",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
-                    }
-                } else {
-                    null
-                },
-                onBack = onBack,
-                onTogglePlayPause = viewModel::togglePlayPause,
-                onPrevious = viewModel::previousVideo,
-                onNext = viewModel::nextVideo,
-                onScrubStart = viewModel::onScrubStart,
-                onScrubChange = viewModel::onScrubChange,
-                onScrubFinish = viewModel::onScrubFinish,
-                onSelectSpeed = viewModel::selectPlaybackSpeed,
-                onToggleSubtitles = viewModel::toggleSubtitlesEnabled,
-                onPickSubtitleFile = {
-                    subtitlePickerLauncher.launch(arrayOf("*/*"))
-                },
-                onToggleShuffle = viewModel::toggleShuffle,
-                onCycleRepeat = viewModel::cycleRepeatMode,
-                onLockScreen = viewModel::lockScreen,
-                onUnlockScreen = viewModel::unlockScreen,
-                onToggleOrientation = viewModel::toggleOrientation,
-                onHudInteraction = viewModel::onUserInteraction
-            )
+                    } else {
+                        null
+                    },
+                    onBack = onBack,
+                    onTogglePlayPause = viewModel::togglePlayPause,
+                    onPrevious = viewModel::previousVideo,
+                    onNext = viewModel::nextVideo,
+                    onScrubStart = viewModel::onScrubStart,
+                    onScrubChange = viewModel::onScrubChange,
+                    onScrubFinish = viewModel::onScrubFinish,
+                    onSelectSpeed = viewModel::selectPlaybackSpeed,
+                    onToggleSubtitles = viewModel::toggleSubtitlesEnabled,
+                    onPickSubtitleFile = {
+                        viewModel.onHostPause()
+                        subtitlePickerLauncher.launch(arrayOf("*/*"))
+                    },
+                    onToggleShuffle = viewModel::toggleShuffle,
+                    onCycleRepeat = viewModel::cycleRepeatMode,
+                    onLockScreen = viewModel::lockScreen,
+                    onUnlockScreen = viewModel::unlockScreen,
+                    onToggleOrientation = viewModel::toggleOrientation,
+                    onHudInteraction = viewModel::onUserInteraction
+                )
+            }
         }
     }
 }

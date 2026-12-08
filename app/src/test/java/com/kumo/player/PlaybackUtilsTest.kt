@@ -3,6 +3,7 @@ package com.kumo.player
 import androidx.media3.common.MimeTypes
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.player.HoldSpeedUtils
+import com.kumo.player.player.PipUtils
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.RepeatModeState
 import org.junit.Assert.assertEquals
@@ -177,5 +178,59 @@ class PlaybackUtilsTest {
         )
         assertEquals(50_000L, timedOut.displayedPositionMs)
         assertTrue(timedOut.shouldClearPendingSeek)
+    }
+
+    @Test
+    fun pipUtils_computePipAspectRatio_handlesNormalClampedAndInvalidBounds() {
+        assertEquals(16 to 9, PipUtils.computePipAspectRatio(1920, 1080))
+        assertEquals(9 to 16, PipUtils.computePipAspectRatio(1080, 1920))
+        assertEquals(100 to 239, PipUtils.computePipAspectRatio(400, 1200))
+        assertEquals(239 to 100, PipUtils.computePipAspectRatio(3000, 1000))
+        assertEquals(16 to 9, PipUtils.computePipAspectRatio(0, 1080))
+        assertEquals(16 to 9, PipUtils.computePipAspectRatio(1920, -1))
+    }
+
+    @Test
+    fun pipUtils_isPipEligible_onlyTrueWhenPlayingNonSecureOnPlayerRoute() {
+        assertTrue(PipUtils.isPipEligible(isPlayerRoute = true, isSecureMode = false, isPlaying = true))
+        assertFalse(PipUtils.isPipEligible(isPlayerRoute = true, isSecureMode = true, isPlaying = true))
+        assertFalse(PipUtils.isPipEligible(isPlayerRoute = true, isSecureMode = false, isPlaying = false))
+        assertFalse(PipUtils.isPipEligible(isPlayerRoute = false, isSecureMode = false, isPlaying = true))
+    }
+
+    @Test
+    fun playbackUtils_shouldEmitLiveSeek_respectsThrottleAndDeltaThresholds() {
+        assertTrue(
+            PlaybackUtils.shouldEmitLiveSeek(
+                nowElapsedMs = 1_000L,
+                lastEmitElapsedMs = 0L,
+                targetMs = 5_000L,
+                lastSeekTargetMs = -1L
+            )
+        )
+        assertFalse(
+            PlaybackUtils.shouldEmitLiveSeek(
+                nowElapsedMs = 1_100L,
+                lastEmitElapsedMs = 1_000L,
+                targetMs = 6_000L,
+                lastSeekTargetMs = 5_000L
+            )
+        )
+        assertFalse(
+            PlaybackUtils.shouldEmitLiveSeek(
+                nowElapsedMs = 1_200L,
+                lastEmitElapsedMs = 1_000L,
+                targetMs = 5_150L,
+                lastSeekTargetMs = 5_000L
+            )
+        )
+        assertTrue(
+            PlaybackUtils.shouldEmitLiveSeek(
+                nowElapsedMs = 1_140L,
+                lastEmitElapsedMs = 1_000L,
+                targetMs = 5_250L,
+                lastSeekTargetMs = 5_000L
+            )
+        )
     }
 }

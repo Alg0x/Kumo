@@ -93,11 +93,56 @@ data class PositionResolution(
     val shouldClearPendingSeek: Boolean
 )
 
+object PipUtils {
+    private const val MIN_ASPECT_NUM = 100
+    private const val MIN_ASPECT_DEN = 239
+    private const val MAX_ASPECT_NUM = 239
+    private const val MAX_ASPECT_DEN = 100
+
+    fun computePipAspectRatio(width: Int, height: Int): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return 16 to 9
+        val ratio = width.toDouble() / height.toDouble()
+        val minRatio = MIN_ASPECT_NUM.toDouble() / MIN_ASPECT_DEN.toDouble()
+        val maxRatio = MAX_ASPECT_NUM.toDouble() / MAX_ASPECT_DEN.toDouble()
+        return when {
+            ratio < minRatio -> MIN_ASPECT_NUM to MIN_ASPECT_DEN
+            ratio > maxRatio -> MAX_ASPECT_NUM to MAX_ASPECT_DEN
+            else -> {
+                val divisor = gcd(width, height)
+                (width / divisor) to (height / divisor)
+            }
+        }
+    }
+
+    fun isPipEligible(
+        isPlayerRoute: Boolean,
+        isSecureMode: Boolean,
+        isPlaying: Boolean
+    ): Boolean = isPlayerRoute && !isSecureMode && isPlaying
+
+    private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+}
+
 object PlaybackUtils {
 
     val SUPPORTED_SPEEDS: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
     const val PENDING_SEEK_CONVERGENCE_TOLERANCE_MS = 1_500L
     const val PENDING_SEEK_TIMEOUT_MS = 750L
+    const val LIVE_SCRUB_THROTTLE_MS = 140L
+    const val LIVE_SCRUB_MIN_DELTA_MS = 250L
+
+    fun shouldEmitLiveSeek(
+        nowElapsedMs: Long,
+        lastEmitElapsedMs: Long,
+        targetMs: Long,
+        lastSeekTargetMs: Long
+    ): Boolean {
+        val elapsedEnough = lastEmitElapsedMs <= 0L ||
+            (nowElapsedMs - lastEmitElapsedMs) >= LIVE_SCRUB_THROTTLE_MS
+        val movedEnough = lastSeekTargetMs < 0L ||
+            abs(targetMs - lastSeekTargetMs) >= LIVE_SCRUB_MIN_DELTA_MS
+        return elapsedEnough && movedEnough
+    }
 
     fun resolveDisplayedPositionMs(
         isUserScrubbing: Boolean,

@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.4.2`):** [Kumo-v1.4.2.apk](https://github.com/Alg0x/Kumo/releases/download/v1.4.2/Kumo-v1.4.2.apk)
+- **Direct download (`v1.5.0`):** [Kumo-v1.5.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.5.0/Kumo-v1.5.0.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -42,8 +42,10 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - **Hybrid Unlock:** 4-digit numeric PIN keypad (`PBKDF2WithHmacSHA256`, 65,536 iterations, 16-byte random salt, constant-time verification, and persistent 30s lockout after 5 failed attempts) combined with `BiometricPrompt` (`BIOMETRIC_STRONG` / device credential).
   - **Active Privacy:** Centralized `FLAG_SECURE` screenshot protection (both in Vault and private playback), auto-lock on `ON_STOP`, disabled Coil disk/memory thumbnail cache (`CachePolicy.DISABLED`), and optional **Discreet Mode** (long-press the Kumo flamingo logo to open).
 
-- **Instant-Start Edge-to-Edge Playback, Subtitles & Gestures**
+- **Instant-Start Edge-to-Edge Playback, Mini-Player, PiP & Gestures**
   - **Instant Playback Startup:** Prepares ExoPlayer immediately (`<300 ms`) and resolves matching `.srt`/`.vtt` subtitles lazily in the background (`Dispatchers.IO`) for the active video only.
+  - **Persistent Mini-Player & Native Picture-in-Picture (PiP):** Minimizing a public video keeps playback alive in a floating `KumoMiniPlayerBar` (with thumbnail, title, live-scrubbable seekbar, Previous/Play-Pause/Next & close controls) styled for Light/AMOLED Dark modes; leaving the app enters native Android PiP (API 26+, strictly disabled for Private Vault videos).
+  - **Live-Scrubbable `KumoSeekBar`:** Custom touch seekbar supporting both instant single-tap jumps and continuous finger-drag scrubbing with throttled live preview, expanding track/thumb animation, floating time pill, and zero snap-back.
   - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, and Material 3 Expressive pink pill controls for **Shuffle**, **3-State Repeat** (*Off / List / One*), and **Manual Orientation** (*Portrait / Landscape*).
   - Manual `.srt`/`.vtt` picker via `ActivityResultContracts.OpenDocument`.
   - **Hold-to-2x Turbo Speed:** Press and hold anywhere on the player screen to temporarily boost playback to `2.0x` (with a pulsing `» 2.0x` pill and haptic tick); release to automatically restore your previous speed.

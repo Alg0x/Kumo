@@ -1,6 +1,7 @@
 package com.kumo.player.ui.navigation
 
 import android.net.Uri
+import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +25,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kumo.player.MainActivity
+import com.kumo.player.data.model.ALL_VIDEOS_BUCKET_ID
 import com.kumo.player.data.model.FAVORITES_BUCKET_ID
 import com.kumo.player.data.model.VaultVideoItem
 import com.kumo.player.ui.library.FavoritesScreen
@@ -31,17 +34,20 @@ import com.kumo.player.ui.library.HomeScreen
 import com.kumo.player.ui.library.TrashScreen
 import com.kumo.player.ui.library.VaultScreen
 import com.kumo.player.ui.library.VideoListScreen
+import com.kumo.player.ui.player.KumoMiniPlayerBar
 import com.kumo.player.ui.player.PlayerScreen
 import com.kumo.player.ui.player.SystemUiUtils.findActivity
 import com.kumo.player.viewmodel.LibraryViewModel
 import com.kumo.player.viewmodel.PlayerViewModel
 import com.kumo.player.viewmodel.TrashViewModel
 import com.kumo.player.viewmodel.VaultViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private object Routes {
     const val HOME = "home"
     const val VIDEOS = "videos/{bucketId}"
     const val PLAYER = "player/{bucketId}/{videoIndex}"
+    const val PLAYER_RESUME = "player_resume"
     const val FAVORITES = "favorites"
     const val TRASH = "trash"
     const val VAULT = "vault"
@@ -55,6 +61,12 @@ private object Routes {
     fun isVaultRoute(route: String?): Boolean {
         return route == VAULT || route?.startsWith("vault_player/") == true
     }
+
+    fun isPlayerRoute(route: String?): Boolean {
+        return route == PLAYER_RESUME ||
+            route?.startsWith("player/") == true ||
+            route?.startsWith("vault_player/") == true
+    }
 }
 
 @Composable
@@ -65,8 +77,15 @@ fun KumoNavHost(
 ) {
     val navController = rememberNavController()
     val vaultViewModel: VaultViewModel = viewModel()
+    val sharedPlayerViewModel: PlayerViewModel = viewModel()
+    val sharedPlayerState by sharedPlayerViewModel.uiState.collectAsStateWithLifecycle()
+    val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val mainActivity = activity as? MainActivity
+    val fallbackPipFlow = remember { MutableStateFlow(false) }
+    val isInPipMode by (mainActivity?.isInPipMode ?: fallbackPipFlow).collectAsStateWithLifecycle()
     val localLifecycleOwner = LocalLifecycleOwner.current
     val activityLifecycleOwner = (activity as? LifecycleOwner) ?: localLifecycleOwner
 
@@ -77,9 +96,16 @@ fun KumoNavHost(
     LaunchedEffect(activity, currentRoute) {
         if (Routes.isVaultRoute(currentRoute)) {
             activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            sharedPlayerViewModel.stopAndDismiss()
         } else {
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             vaultViewModel.lockVault()
+        }
+    }
+
+    LaunchedEffect(libraryState.hasLoadedOnce, libraryState.allVideos, sharedPlayerState.currentVideo?.id) {
+        if (libraryState.hasLoadedOnce && !Routes.isVaultRoute(currentRoute)) {
+            sharedPlayerViewModel.validateActiveVideoExists(libraryState.allVideos)
         }
     }
 
@@ -91,14 +117,48 @@ fun KumoNavHost(
 
     DisposableEffect(activityLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && Routes.isVaultRoute(currentRouteState)) {
-                vaultViewModel.lockVault()
+            if (event == Lifecycle.Event.ON_STOP) {
+                if (Routes.isVaultRoute(currentRouteState)) {
+                    vaultViewModel.lockVault()
+                }
+                val activeInPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    activity?.isInPictureInPictureMode == true
+                if (!Routes.isPlayerRoute(currentRouteState) && !activeInPip) {
+                    sharedPlayerViewModel.onHostPause()
+                }
             }
         }
         activityLifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             activityLifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    val showMiniPlayer = sharedPlayerState.currentVideo != null &&
+        !Routes.isPlayerRoute(currentRoute) &&
+        !Routes.isVaultRoute(currentRoute) &&
+        currentRoute != Routes.TRASH
+
+    val miniPlayerBar: (@Composable () -> Unit)? = if (showMiniPlayer) {
+        {
+            KumoMiniPlayerBar(
+                uiState = sharedPlayerState,
+                onExpand = {
+                    navController.navigate(Routes.PLAYER_RESUME) {
+                        launchSingleTop = true
+                    }
+                },
+                onTogglePlayPause = sharedPlayerViewModel::togglePlayPause,
+                onPrevious = sharedPlayerViewModel::previousVideo,
+                onNext = sharedPlayerViewModel::nextVideo,
+                onScrubStart = sharedPlayerViewModel::onScrubStart,
+                onScrubChange = sharedPlayerViewModel::onScrubChange,
+                onScrubFinish = sharedPlayerViewModel::onScrubFinish,
+                onClose = sharedPlayerViewModel::stopAndDismiss
+            )
+        }
+    } else {
+        null
     }
 
     NavHost(
@@ -124,7 +184,8 @@ fun KumoNavHost(
                 },
                 onOpenVault = {
                     navController.navigate(Routes.VAULT)
-                }
+                },
+                miniPlayerBar = miniPlayerBar
             )
         }
 
@@ -134,7 +195,8 @@ fun KumoNavHost(
                 onBack = { navController.popBackStack() },
                 onVideoClick = { index ->
                     navController.navigate(Routes.player(FAVORITES_BUCKET_ID, index))
-                }
+                },
+                miniPlayerBar = miniPlayerBar
             )
         }
 
@@ -154,7 +216,8 @@ fun KumoNavHost(
                 onBack = { navController.popBackStack() },
                 onVideoClick = { index ->
                     navController.navigate(Routes.player(bucketId, index))
-                }
+                },
+                miniPlayerBar = miniPlayerBar
             )
         }
 
@@ -173,19 +236,53 @@ fun KumoNavHost(
             val bucketId = Uri.decode(encodedBucketId)
             val videoIndex = backStackEntry.arguments?.getInt("videoIndex") ?: 0
             val videos = remember(bucketId) { libraryViewModel.getPlaylistForBucket(bucketId) }
-            val libraryState by libraryViewModel.uiState.collectAsStateWithLifecycle()
-            val playerViewModel: PlayerViewModel = viewModel()
 
             PlayerScreen(
                 folderKey = bucketId,
                 videos = videos,
                 initialIndex = videoIndex,
-                viewModel = playerViewModel,
+                viewModel = sharedPlayerViewModel,
                 onBack = { navController.popBackStack() },
                 isSecureMode = false,
+                resumeCurrent = false,
+                isInPipMode = isInPipMode,
                 favoriteIds = libraryState.favoriteIds,
                 onToggleFavorite = libraryViewModel::toggleFavorite
             )
+        }
+
+        composable(
+            route = Routes.PLAYER_RESUME,
+            enterTransition = { fadeIn() + scaleIn(initialScale = 0.96f) },
+            exitTransition = { fadeOut() },
+            popEnterTransition = { fadeIn() },
+            popExitTransition = { fadeOut() }
+        ) {
+            val activeVideo = sharedPlayerState.currentVideo
+            if (activeVideo == null) {
+                LaunchedEffect(Unit) {
+                    navController.popBackStack()
+                }
+            } else {
+                val resumeVideos = remember(sharedPlayerState.playlist, activeVideo.id) {
+                    sharedPlayerState.playlist.ifEmpty { listOf(activeVideo) }
+                }
+                val resumeIndex = remember(sharedPlayerState.currentIndex, resumeVideos.size) {
+                    sharedPlayerState.currentIndex.coerceIn(0, (resumeVideos.size - 1).coerceAtLeast(0))
+                }
+                PlayerScreen(
+                    folderKey = ALL_VIDEOS_BUCKET_ID,
+                    videos = resumeVideos,
+                    initialIndex = resumeIndex,
+                    viewModel = sharedPlayerViewModel,
+                    onBack = { navController.popBackStack() },
+                    isSecureMode = false,
+                    resumeCurrent = true,
+                    isInPipMode = isInPipMode,
+                    favoriteIds = libraryState.favoriteIds,
+                    onToggleFavorite = libraryViewModel::toggleFavorite
+                )
+            }
         }
 
         composable(Routes.TRASH) {

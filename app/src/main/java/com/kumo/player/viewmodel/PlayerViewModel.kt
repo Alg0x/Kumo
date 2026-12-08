@@ -53,6 +53,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val manualSubtitleVideoIds = mutableSetOf<Long>()
     private var isUserScrubbing = false
     private var latestScrubPositionMs: Long? = null
+    private var lastLiveSeekElapsedMs: Long = 0L
+    private var lastLiveSeekTargetMs: Long = -1L
     private var pendingSeekTargetMs: Long? = null
     private var pendingSeekDeadlineMs: Long = 0L
     private var isReleased = false
@@ -93,6 +95,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                loadedPlaylistKey = null
+            }
             clearPendingSeek()
             isUserScrubbing = false
             latestScrubPositionMs = null
@@ -129,7 +134,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (videos.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, videos.lastIndex)
         val requestKey = "$folderKey:${videos.size}:$safeIndex:${videos[safeIndex].id}"
-        if (loadedPlaylistKey == requestKey) return
+        val isSameActiveItem = loadedPlaylistKey == requestKey &&
+            controller.exoPlayer.currentMediaItemIndex == safeIndex &&
+            _uiState.value.currentVideo?.id == videos[safeIndex].id &&
+            controller.exoPlayer.playbackState != Player.STATE_IDLE
+        if (isSameActiveItem) return
         loadedPlaylistKey = requestKey
 
         clearPendingSeek()
@@ -183,6 +192,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!isUserScrubbing) {
             isUserScrubbing = true
             latestScrubPositionMs = null
+            lastLiveSeekElapsedMs = 0L
+            lastLiveSeekTargetMs = -1L
             clearPendingSeek()
         }
         hudAutoHideJob?.cancel()
@@ -192,6 +203,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val clamped = clampPositionToDuration(positionMs)
         latestScrubPositionMs = clamped
         _uiState.update { it.copy(currentPositionMs = clamped) }
+        val now = SystemClock.elapsedRealtime()
+        if (PlaybackUtils.shouldEmitLiveSeek(now, lastLiveSeekElapsedMs, clamped, lastLiveSeekTargetMs)) {
+            lastLiveSeekElapsedMs = now
+            lastLiveSeekTargetMs = clamped
+            controller.seekTo(clamped)
+        }
     }
 
     fun onScrubFinish(positionMs: Long) {
@@ -201,6 +218,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val targetMs = clampPositionToDuration(latestScrubPositionMs ?: positionMs)
         latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
         isUserScrubbing = false
         setPendingSeek(targetMs)
         controller.seekTo(targetMs)
@@ -406,8 +425,50 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun onHostPause() {
         isUserScrubbing = false
         latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
         endHoldSpeed()
         controller.pause()
+    }
+
+    fun onEnterPipMode() {
+        isUserScrubbing = false
+        latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
+        endHoldSpeed()
+    }
+
+    fun stopAndDismiss() {
+        hudAutoHideJob?.cancel()
+        unlockAutoHideJob?.cancel()
+        gestureAutoHideJob?.cancel()
+        progressPollingJob?.cancel()
+        subtitleLookupJob?.cancel()
+        endHoldSpeed()
+        isUserScrubbing = false
+        latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
+        clearPendingSeek()
+        loadedPlaylistKey = null
+        controller.exoPlayer.stop()
+        controller.exoPlayer.clearMediaItems()
+        _uiState.update { state ->
+            PlayerUiState(
+                repeatMode = state.repeatMode,
+                isShuffleEnabled = state.isShuffleEnabled,
+                playbackSpeed = state.playbackSpeed,
+                subtitlesEnabled = state.subtitlesEnabled
+            )
+        }
+    }
+
+    fun validateActiveVideoExists(allVideos: List<VideoItem>) {
+        val activeId = _uiState.value.currentVideo?.id ?: return
+        if (allVideos.none { it.id == activeId }) {
+            stopAndDismiss()
+        }
     }
 
     fun clearError() {
@@ -420,6 +481,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         clearPendingSeek()
         isUserScrubbing = false
         latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
         isReleased = true
         hudAutoHideJob?.cancel()
         unlockAutoHideJob?.cancel()

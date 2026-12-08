@@ -1,19 +1,21 @@
 package com.kumo.player
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Rational
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,18 +24,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kumo.player.player.PipUtils
 import com.kumo.player.ui.library.PermissionScreen
 import com.kumo.player.ui.navigation.KumoNavHost
 import com.kumo.player.ui.theme.KumoTheme
 import com.kumo.player.viewmodel.LibraryViewModel
 import com.kumo.player.viewmodel.ThemeViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class MainActivity : FragmentActivity() {
+
+    private val _isInPipMode = MutableStateFlow(false)
+    val isInPipMode: StateFlow<Boolean> = _isInPipMode.asStateFlow()
+
+    private var isPipEligible: Boolean = false
+    private var pipVideoWidth: Int = 0
+    private var pipVideoHeight: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -138,6 +152,40 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    fun updatePipConfig(eligible: Boolean, videoWidth: Int, videoHeight: Int) {
+        isPipEligible = eligible
+        pipVideoWidth = videoWidth
+        pipVideoHeight = videoHeight
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val (w, h) = PipUtils.computePipAspectRatio(videoWidth, videoHeight)
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(w, h))
+                .setAutoEnterEnabled(eligible)
+                .build()
+            runCatching { setPictureInPictureParams(params) }
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S && isPipEligible) {
+            val (w, h) = PipUtils.computePipAspectRatio(pipVideoWidth, pipVideoHeight)
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(w, h))
+                .build()
+            runCatching { enterPictureInPictureMode(params) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        _isInPipMode.value = isInPictureInPictureMode
     }
 
     private fun arePermissionsGranted(permissions: Array<String>): Boolean {

@@ -127,7 +127,8 @@ fun HomeScreen(
     onVideoClick: (String, Int) -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenVault: () -> Unit
+    onOpenVault: () -> Unit,
+    miniPlayerBar: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
@@ -399,10 +400,12 @@ fun HomeScreen(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()
             ) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    miniPlayerBar?.invoke()
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 4.dp
+                    ) {
                     NavigationBarItem(
                         selected = selectedTab == HomeTab.VIDEOS,
                         onClick = {
@@ -449,6 +452,7 @@ fun HomeScreen(
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
+                    }
                 }
             }
         }
