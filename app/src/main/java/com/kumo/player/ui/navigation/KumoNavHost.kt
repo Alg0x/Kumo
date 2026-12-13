@@ -46,7 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 private object Routes {
     const val HOME = "home"
     const val VIDEOS = "videos/{bucketId}"
-    const val PLAYER = "player/{bucketId}/{videoIndex}"
+    const val PLAYER = "player/{bucketId}/{videoIndex}?shuffle={shuffle}"
     const val PLAYER_RESUME = "player_resume"
     const val FAVORITES = "favorites"
     const val TRASH = "trash"
@@ -54,8 +54,8 @@ private object Routes {
     const val VAULT_PLAYER = "vault_player/{videoIndex}"
 
     fun videos(bucketId: String): String = "videos/${Uri.encode(bucketId)}"
-    fun player(bucketId: String, videoIndex: Int): String =
-        "player/${Uri.encode(bucketId)}/$videoIndex"
+    fun player(bucketId: String, videoIndex: Int, shuffle: Boolean = false): String =
+        "player/${Uri.encode(bucketId)}/$videoIndex?shuffle=$shuffle"
     fun vaultPlayer(videoIndex: Int): String = "vault_player/$videoIndex"
 
     fun isVaultRoute(route: String?): Boolean {
@@ -185,6 +185,19 @@ fun KumoNavHost(
                 onOpenVault = {
                     navController.navigate(Routes.VAULT)
                 },
+                onShufflePlayAll = {
+                    val allVideos = libraryViewModel.getPlaylistForBucket(ALL_VIDEOS_BUCKET_ID)
+                    if (allVideos.isNotEmpty()) {
+                        val randomIndex = kotlin.random.Random.nextInt(allVideos.size)
+                        navController.navigate(
+                            Routes.player(
+                                bucketId = ALL_VIDEOS_BUCKET_ID,
+                                videoIndex = randomIndex,
+                                shuffle = true
+                            )
+                        )
+                    }
+                },
                 miniPlayerBar = miniPlayerBar
             )
         }
@@ -225,7 +238,11 @@ fun KumoNavHost(
             route = Routes.PLAYER,
             arguments = listOf(
                 navArgument("bucketId") { type = NavType.StringType },
-                navArgument("videoIndex") { type = NavType.IntType }
+                navArgument("videoIndex") { type = NavType.IntType },
+                navArgument("shuffle") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
             ),
             enterTransition = { fadeIn() + scaleIn(initialScale = 0.96f) },
             exitTransition = { fadeOut() },
@@ -235,6 +252,7 @@ fun KumoNavHost(
             val encodedBucketId = backStackEntry.arguments?.getString("bucketId").orEmpty()
             val bucketId = Uri.decode(encodedBucketId)
             val videoIndex = backStackEntry.arguments?.getInt("videoIndex") ?: 0
+            val forceShuffle = backStackEntry.arguments?.getBoolean("shuffle") ?: false
             val videos = remember(bucketId) { libraryViewModel.getPlaylistForBucket(bucketId) }
 
             PlayerScreen(
@@ -245,6 +263,7 @@ fun KumoNavHost(
                 onBack = { navController.popBackStack() },
                 isSecureMode = false,
                 resumeCurrent = false,
+                forceShuffle = forceShuffle,
                 isInPipMode = isInPipMode,
                 favoriteIds = libraryState.favoriteIds,
                 onToggleFavorite = libraryViewModel::toggleFavorite

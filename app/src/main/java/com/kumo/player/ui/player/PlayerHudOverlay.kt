@@ -293,11 +293,12 @@ fun PlayerHudOverlay(
                 }
 
                 // Center Transport Controls
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (uiState.errorMessage == null) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     FilledIconButton(
                         onClick = onPrevious,
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -359,6 +360,7 @@ fun PlayerHudOverlay(
                             modifier = Modifier.size(30.dp)
                         )
                     }
+                }
                 }
 
                 // Bottom Bar (SeekBar + Shuffle / Repeat / Orientation)

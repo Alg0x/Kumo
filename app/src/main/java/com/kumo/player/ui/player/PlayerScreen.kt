@@ -7,9 +7,30 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,7 +39,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -33,7 +58,11 @@ import com.kumo.player.player.PipUtils
 import com.kumo.player.player.VideoShareUtils
 import com.kumo.player.ui.player.SystemUiUtils.findActivity
 import com.kumo.player.ui.theme.AmoledBlack
+import com.kumo.player.ui.theme.DarkBorder
+import com.kumo.player.ui.theme.DarkSurface
+import com.kumo.player.ui.theme.KumoPlayerAccent
 import com.kumo.player.ui.theme.KumoPlayerTextPrimary
+import com.kumo.player.ui.theme.KumoPlayerTextSecondary
 import com.kumo.player.viewmodel.PlayerViewModel
 
 @OptIn(UnstableApi::class)
@@ -46,6 +75,7 @@ fun PlayerScreen(
     onBack: () -> Unit,
     isSecureMode: Boolean = false,
     resumeCurrent: Boolean = false,
+    forceShuffle: Boolean = false,
     isInPipMode: Boolean = false,
     favoriteIds: Set<Long> = emptySet(),
     onToggleFavorite: ((Long) -> Unit)? = null
@@ -76,12 +106,13 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(folderKey, videos, initialIndex, resumeCurrent) {
+    LaunchedEffect(folderKey, videos, initialIndex, resumeCurrent, forceShuffle) {
         if (!resumeCurrent && videos.isNotEmpty()) {
             viewModel.loadPlaylist(
                 videos = videos,
                 startIndex = initialIndex,
-                folderKey = folderKey
+                folderKey = folderKey,
+                forceShuffle = forceShuffle
             )
         }
     }
@@ -124,13 +155,6 @@ fun PlayerScreen(
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-    }
-
-    // Show playback errors
-    LaunchedEffect(uiState.errorMessage) {
-        val error = uiState.errorMessage ?: return@LaunchedEffect
-        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-        viewModel.clearError()
     }
 
     // Lifecycle management & Immersive Edge-to-Edge cleanup
@@ -197,6 +221,8 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         useController = false
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setKeepContentOnPlayerReset(false)
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                         player = viewModel.exoPlayer
                     }
@@ -205,6 +231,9 @@ fun PlayerScreen(
                     if (playerView.player !== viewModel.exoPlayer) {
                         playerView.player = viewModel.exoPlayer
                     }
+                },
+                onRelease = { playerView ->
+                    playerView.player = null
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -269,6 +298,79 @@ fun PlayerScreen(
                     onToggleOrientation = viewModel::toggleOrientation,
                     onHudInteraction = viewModel::onUserInteraction
                 )
+
+                val playbackError = uiState.errorMessage
+                if (playbackError != null) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = DarkSurface.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, DarkBorder),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp)
+                            .widthIn(max = 360.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = KumoPlayerAccent,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "No se pudo reproducir el video",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = KumoPlayerTextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = playbackError,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = KumoPlayerTextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                            ) {
+                                if (uiState.playlist.size > 1) {
+                                    OutlinedButton(
+                                        onClick = viewModel::nextVideo,
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, DarkBorder),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = KumoPlayerTextPrimary
+                                        )
+                                    ) {
+                                        Text("Siguiente")
+                                    }
+                                }
+                                Button(
+                                    onClick = viewModel::retryPlayback,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = KumoPlayerAccent,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text("Reintentar")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

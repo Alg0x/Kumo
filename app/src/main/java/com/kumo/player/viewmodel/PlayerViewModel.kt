@@ -60,6 +60,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var isReleased = false
     private var loadedPlaylistKey: String? = null
     private var speedBeforeHold: Float? = null
+    private var autoRetriedVideoId: Long? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -76,6 +77,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
                 endHoldSpeed()
+            } else if (playbackState == Player.STATE_READY) {
+                autoRetriedVideoId = null
             }
             val isBuffering = playbackState == Player.STATE_BUFFERING
             val duration = controller.exoPlayer.duration.takeIf { it > 0L }
@@ -89,7 +92,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     isBuffering = isBuffering,
                     durationMs = duration,
-                    currentPositionMs = resolvedPos
+                    currentPositionMs = resolvedPos,
+                    errorMessage = if (playbackState == Player.STATE_READY) null else it.errorMessage
                 )
             }
         }
@@ -98,10 +102,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 loadedPlaylistKey = null
             }
+            autoRetriedVideoId = null
             clearPendingSeek()
             isUserScrubbing = false
             latestScrubPositionMs = null
             syncCurrentVideoFromPlayer()
+            _uiState.update { it.copy(errorMessage = null) }
             _uiState.value.currentVideo?.let { video ->
                 resolveSubtitleForCurrentVideoAsync(video)
             }
@@ -116,11 +122,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             clearPendingSeek()
             isUserScrubbing = false
             latestScrubPositionMs = null
+            val currentVideoId = _uiState.value.currentVideo?.id
+            if (currentVideoId != null &&
+                PlaybackUtils.isRecoverableDecoderError(error.errorCode) &&
+                autoRetriedVideoId != currentVideoId
+            ) {
+                autoRetriedVideoId = currentVideoId
+                if (controller.retryCurrentVideo()) {
+                    return
+                }
+            }
             _uiState.update {
                 it.copy(
                     isPlaying = false,
                     isBuffering = false,
-                    errorMessage = error.localizedMessage ?: "No se pudo reproducir el video"
+                    isHudVisible = true,
+                    errorMessage = PlaybackUtils.formatPlaybackErrorMessage(
+                        errorCode = error.errorCode,
+                        fallback = error.localizedMessage
+                    )
                 )
             }
         }
@@ -130,21 +150,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller.addListener(playerListener)
     }
 
-    fun loadPlaylist(videos: List<VideoItem>, startIndex: Int, folderKey: String) {
+    fun loadPlaylist(
+        videos: List<VideoItem>,
+        startIndex: Int,
+        folderKey: String,
+        forceShuffle: Boolean = false
+    ) {
         if (videos.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, videos.lastIndex)
         val requestKey = "$folderKey:${videos.size}:$safeIndex:${videos[safeIndex].id}"
+        val sameShuffleState = !forceShuffle || _uiState.value.isShuffleEnabled
         val isSameActiveItem = loadedPlaylistKey == requestKey &&
+            sameShuffleState &&
             controller.exoPlayer.currentMediaItemIndex == safeIndex &&
             _uiState.value.currentVideo?.id == videos[safeIndex].id &&
             controller.exoPlayer.playbackState != Player.STATE_IDLE
         if (isSameActiveItem) return
         loadedPlaylistKey = requestKey
 
+        autoRetriedVideoId = null
         clearPendingSeek()
         isUserScrubbing = false
         latestScrubPositionMs = null
         val initialVideo = videos[safeIndex]
+        val effectiveShuffle = if (forceShuffle) true else _uiState.value.isShuffleEnabled
         _uiState.update {
             it.copy(
                 playlist = videos,
@@ -152,6 +181,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 currentVideo = initialVideo,
                 currentPositionMs = 0L,
                 durationMs = initialVideo.durationMs,
+                isShuffleEnabled = effectiveShuffle,
                 errorMessage = null,
                 isHudVisible = true
             )
@@ -163,12 +193,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             startIndex = safeIndex,
             initialSubtitles = emptyMap(),
             repeatModeState = currentState.repeatMode,
-            shuffleEnabled = currentState.isShuffleEnabled,
+            shuffleEnabled = effectiveShuffle,
             playbackSpeed = currentState.playbackSpeed,
             subtitlesEnabled = currentState.subtitlesEnabled
         )
         scheduleHudAutoHide()
         resolveSubtitleForCurrentVideoAsync(initialVideo)
+    }
+
+    fun retryPlayback() {
+        _uiState.update { it.copy(errorMessage = null) }
+        controller.retryCurrentVideo()
     }
 
     fun togglePlayPause() {
@@ -452,6 +487,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastLiveSeekTargetMs = -1L
         clearPendingSeek()
         loadedPlaylistKey = null
+        autoRetriedVideoId = null
         controller.exoPlayer.stop()
         controller.exoPlayer.clearMediaItems()
         _uiState.update { state ->
@@ -469,10 +505,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (allVideos.none { it.id == activeId }) {
             stopAndDismiss()
         }
-    }
-
-    fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun releasePlayer() {

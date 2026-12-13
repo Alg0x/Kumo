@@ -10,13 +10,25 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
 import com.kumo.player.data.model.VideoItem
 
 @OptIn(UnstableApi::class)
 class KumoPlayerController(context: Context) {
 
-    val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    private val renderersFactory = DefaultRenderersFactory(context.applicationContext)
+        .setEnableDecoderFallback(true)
+
+    private val mediaSourceFactory = DefaultMediaSourceFactory(
+        context.applicationContext,
+        DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+    )
+
+    val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext, renderersFactory)
+        .setMediaSourceFactory(mediaSourceFactory)
         .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
         .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
         .setHandleAudioBecomingNoisy(true)
@@ -58,6 +70,9 @@ class KumoPlayerController(context: Context) {
         }
 
         val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
+        if (exoPlayer.playerError != null) {
+            exoPlayer.stop()
+        }
         exoPlayer.setMediaItems(mediaItems, safeIndex, 0L)
         exoPlayer.shuffleModeEnabled = shuffleEnabled
         applyRepeatMode(repeatModeState)
@@ -120,7 +135,11 @@ class KumoPlayerController(context: Context) {
     }
 
     fun togglePlayPause() {
-        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+        if (exoPlayer.playbackState == Player.STATE_IDLE) {
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+            exoPlayer.play()
+        } else if (exoPlayer.playbackState == Player.STATE_ENDED) {
             exoPlayer.seekTo(0L)
             exoPlayer.playWhenReady = true
             exoPlayer.play()
@@ -129,6 +148,17 @@ class KumoPlayerController(context: Context) {
         } else {
             exoPlayer.play()
         }
+    }
+
+    fun retryCurrentVideo(): Boolean {
+        if (currentVideos.isEmpty()) return false
+        val index = exoPlayer.currentMediaItemIndex.coerceIn(0, currentVideos.lastIndex)
+        val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+        exoPlayer.stop()
+        exoPlayer.prepare()
+        exoPlayer.seekTo(index, pos)
+        exoPlayer.playWhenReady = true
+        return true
     }
 
     fun play() {
@@ -154,6 +184,9 @@ class KumoPlayerController(context: Context) {
     fun next(): Boolean {
         return if (exoPlayer.hasNextMediaItem()) {
             exoPlayer.seekToNextMediaItem()
+            if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                exoPlayer.prepare()
+            }
             exoPlayer.playWhenReady = true
             true
         } else {
@@ -162,17 +195,21 @@ class KumoPlayerController(context: Context) {
     }
 
     fun previous(): Boolean {
-        return if (exoPlayer.currentPosition > RESTART_THRESHOLD_MS && !exoPlayer.hasPreviousMediaItem()) {
+        val handled = if (exoPlayer.currentPosition > RESTART_THRESHOLD_MS && !exoPlayer.hasPreviousMediaItem()) {
             exoPlayer.seekTo(0L)
             true
         } else if (exoPlayer.hasPreviousMediaItem()) {
             exoPlayer.seekToPreviousMediaItem()
-            exoPlayer.playWhenReady = true
             true
         } else {
             exoPlayer.seekTo(0L)
             true
         }
+        if (exoPlayer.playbackState == Player.STATE_IDLE) {
+            exoPlayer.prepare()
+        }
+        exoPlayer.playWhenReady = true
+        return handled
     }
 
     fun subtitleForVideo(videoId: Long): SubtitleTrackInfo? = subtitlesByVideoId[videoId]

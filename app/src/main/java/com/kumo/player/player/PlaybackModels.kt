@@ -2,6 +2,7 @@ package com.kumo.player.player
 
 import android.net.Uri
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
 import java.util.Locale
@@ -180,6 +181,33 @@ object PlaybackUtils {
             displayedPositionMs = safePlayerPos,
             shouldClearPendingSeek = false
         )
+    }
+
+    fun isRecoverableDecoderError(errorCode: Int): Boolean {
+        return when (errorCode) {
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+            PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+            PlaybackException.ERROR_CODE_TIMEOUT -> true
+            else -> false
+        }
+    }
+
+    fun formatPlaybackErrorMessage(errorCode: Int, fallback: String?): String {
+        return when (errorCode) {
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FAILED ->
+                "El dispositivo no pudo decodificar este video. Toca Reintentar o pasa al siguiente."
+            PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+            PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+                "No se pudo leer el archivo del video."
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                "Formato de video no compatible o archivo dañado."
+            else -> fallback?.takeIf { it.isNotBlank() }
+                ?: "No se pudo reproducir el video. Toca Reintentar o pasa al siguiente."
+        }
     }
 
     fun formatTime(millis: Long): String {

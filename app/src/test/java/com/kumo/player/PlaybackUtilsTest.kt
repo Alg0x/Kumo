@@ -1,6 +1,7 @@
 package com.kumo.player
 
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.player.HoldSpeedUtils
 import com.kumo.player.player.PipUtils
@@ -231,6 +232,41 @@ class PlaybackUtilsTest {
                 targetMs = 5_250L,
                 lastSeekTargetMs = 5_000L
             )
+        )
+    }
+
+    @Test
+    fun playbackUtils_isRecoverableDecoderError_matchesDecoderAndTimeoutCodes() {
+        assertTrue(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED))
+        assertTrue(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_DECODING_FAILED))
+        assertTrue(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED))
+        assertTrue(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED))
+        assertTrue(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_TIMEOUT))
+        assertFalse(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
+        assertFalse(PlaybackUtils.isRecoverableDecoderError(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED))
+    }
+
+    @Test
+    fun playbackUtils_formatPlaybackErrorMessage_returnsClearSpanishMessages() {
+        assertEquals(
+            "El dispositivo no pudo decodificar este video. Toca Reintentar o pasa al siguiente.",
+            PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_DECODING_FAILED, null)
+        )
+        assertEquals(
+            "No se pudo leer el archivo del video.",
+            PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND, null)
+        )
+        assertEquals(
+            "Formato de video no compatible o archivo dañado.",
+            PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, null)
+        )
+        assertEquals(
+            "Detalle personalizado",
+            PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_UNSPECIFIED, "Detalle personalizado")
+        )
+        assertEquals(
+            "No se pudo reproducir el video. Toca Reintentar o pasa al siguiente.",
+            PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_UNSPECIFIED, "   ")
         )
     }
 }

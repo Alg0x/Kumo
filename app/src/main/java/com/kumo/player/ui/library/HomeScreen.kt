@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -61,6 +64,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -128,6 +132,7 @@ fun HomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenVault: () -> Unit,
+    onShufflePlayAll: () -> Unit,
     miniPlayerBar: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -391,6 +396,34 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+        },
+        floatingActionButton = {
+            AnimatedVisibility(
+                visible = selectedTab == HomeTab.VIDEOS &&
+                    !uiState.isSelectionMode &&
+                    uiState.displayedAllVideos.isNotEmpty(),
+                enter = scaleIn() + fadeIn(),
+                exit = scaleOut() + fadeOut()
+            ) {
+                val fabInteraction = remember { MutableInteractionSource() }
+                FloatingActionButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShufflePlayAll()
+                    },
+                    interactionSource = fabInteraction,
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.pressScale(fabInteraction, pressedScale = 0.92f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = "Reproducir todos en aleatorio",
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
         },
@@ -703,7 +736,13 @@ private fun AllVideosTimelineTab(
                             start = 16.dp,
                             end = 16.dp,
                             top = 6.dp,
-                            bottom = if (uiState.isSelectionMode) 96.dp else 16.dp
+                            bottom = if (uiState.isSelectionMode) {
+                                112.dp
+                            } else if (uiState.displayedAllVideos.isNotEmpty()) {
+                                88.dp
+                            } else {
+                                16.dp
+                            }
                         ),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),

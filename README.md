@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.5.0`):** [Kumo-v1.5.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.5.0/Kumo-v1.5.0.apk)
+- **Direct download (`v1.6.0`):** [Kumo-v1.6.0.apk](https://github.com/Alg0x/Kumo/releases/download/v1.6.0/Kumo-v1.6.0.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---
@@ -23,7 +23,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 ## Features
 
 - **Google Photos-Inspired Dynamic Pink UI (Light & Dark Mode)**
-  - Two clean bottom tabs: **Videos** (unified all-videos timeline across your device) and **Biblioteca** (Bento quick cards for Trash & Vault + configurable folder views).
+  - Two clean bottom tabs: **Videos** (unified all-videos timeline across your device + Material 3 Expressive pink **Shuffle Play All** floating action button) and **Biblioteca** (Bento quick cards for Trash & Vault + configurable folder views).
   - **Biblioteca View Modes (1–3 columns):** Switch folders between rows (`1 col`), medium albums (`2 cols`), or compact tiles (`3 cols`) via toolbar button or pinch-to-zoom, while Bento utility cards remain symmetrical.
   - **Clean TopAppBar & `⋮` Overflow Menu:** Quick access to **Favoritos (`N`)**, **Light / Dark theme toggle** (true `#000000` AMOLED dark & soft `#FFF9FB` light with `#FF0066` flamingo branding), and **Refresh library**.
   - Tactile press-scale animations, edge-to-edge rounded thumbnails (`14.dp`), pull-to-refresh (`PullToRefreshBox`), and an adaptive inverted monoline flamingo icon (`#000000` background with `#FF0066` pink silhouette).
@@ -43,7 +43,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
   - **Active Privacy:** Centralized `FLAG_SECURE` screenshot protection (both in Vault and private playback), auto-lock on `ON_STOP`, disabled Coil disk/memory thumbnail cache (`CachePolicy.DISABLED`), and optional **Discreet Mode** (long-press the Kumo flamingo logo to open).
 
 - **Instant-Start Edge-to-Edge Playback, Mini-Player, PiP & Gestures**
-  - **Instant Playback Startup:** Prepares ExoPlayer immediately (`<300 ms`) and resolves matching `.srt`/`.vtt` subtitles lazily in the background (`Dispatchers.IO`) for the active video only.
+  - **Resilient Media3 Playback & Error Recovery:** Enables `DefaultRenderersFactory` software decoder fallback and tolerant `DefaultExtractorsFactory` seeking, properly detaches `PlayerView` surfaces on release (preventing black-screen hangs when reusing the shared player), performs 1 automatic recovery retry for transient decoder failures, and displays a Material 3 Expressive error card with **Retry** and **Next** actions.
   - **Persistent Mini-Player & Native Picture-in-Picture (PiP):** Minimizing a public video keeps playback alive in a floating `KumoMiniPlayerBar` (with thumbnail, title, live-scrubbable seekbar, Previous/Play-Pause/Next & close controls) styled for Light/AMOLED Dark modes; leaving the app enters native Android PiP (API 26+, strictly disabled for Private Vault videos).
   - **Live-Scrubbable `KumoSeekBar`:** Custom touch seekbar supporting both instant single-tap jumps and continuous finger-drag scrubbing with throttled live preview, expanding track/thumb animation, floating time pill, and zero snap-back.
   - Full-screen immersive playback (`WindowInsetsControllerCompat`) with auto-hiding HUD (3s), `0.5x`–`2.0x` playback speed, and Material 3 Expressive pink pill controls for **Shuffle**, **3-State Repeat** (*Off / List / One*), and **Manual Orientation** (*Portrait / Landscape*).
