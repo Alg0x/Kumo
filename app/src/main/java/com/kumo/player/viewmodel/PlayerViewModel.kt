@@ -59,6 +59,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingSeekDeadlineMs: Long = 0L
     private var isReleased = false
     private var loadedPlaylistKey: String? = null
+    private var lastConsumedShuffleSessionKey: String? = null
     private var speedBeforeHold: Float? = null
     private var autoRetriedVideoId: Long? = null
 
@@ -154,17 +155,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         videos: List<VideoItem>,
         startIndex: Int,
         folderKey: String,
-        forceShuffle: Boolean = false
+        forceShuffle: Boolean = false,
+        sessionKey: String? = null
     ) {
         if (videos.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, videos.lastIndex)
-        val requestKey = "$folderKey:${videos.size}:$safeIndex:${videos[safeIndex].id}"
-        val sameShuffleState = !forceShuffle || _uiState.value.isShuffleEnabled
-        val isSameActiveItem = loadedPlaylistKey == requestKey &&
-            sameShuffleState &&
-            controller.exoPlayer.currentMediaItemIndex == safeIndex &&
-            _uiState.value.currentVideo?.id == videos[safeIndex].id &&
-            controller.exoPlayer.playbackState != Player.STATE_IDLE
+        val shouldReshuffle = forceShuffle && (sessionKey == null || sessionKey != lastConsumedShuffleSessionKey)
+        val effectiveVideos = if (shouldReshuffle) {
+            lastConsumedShuffleSessionKey = sessionKey
+            PlaybackUtils.buildShuffledPlaylist(
+                videos = videos,
+                seed = System.nanoTime(),
+                avoidFirstVideoId = _uiState.value.currentVideo?.id
+            )
+        } else {
+            videos
+        }
+        val effectiveStartIndex = if (shouldReshuffle) 0 else safeIndex
+        val requestKey = "$folderKey:${effectiveVideos.size}:$effectiveStartIndex:${effectiveVideos[effectiveStartIndex].id}"
+        val isSameActiveItem = !shouldReshuffle &&
+            (loadedPlaylistKey == requestKey || (forceShuffle && sessionKey != null && sessionKey == lastConsumedShuffleSessionKey)) &&
+            controller.exoPlayer.playbackState != Player.STATE_IDLE &&
+            _uiState.value.currentVideo != null &&
+            (if (forceShuffle) true else controller.exoPlayer.currentMediaItemIndex == effectiveStartIndex && _uiState.value.currentVideo?.id == effectiveVideos[effectiveStartIndex].id)
         if (isSameActiveItem) return
         loadedPlaylistKey = requestKey
 
@@ -172,12 +185,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         clearPendingSeek()
         isUserScrubbing = false
         latestScrubPositionMs = null
-        val initialVideo = videos[safeIndex]
-        val effectiveShuffle = if (forceShuffle) true else _uiState.value.isShuffleEnabled
+        val initialVideo = effectiveVideos[effectiveStartIndex]
+        val effectiveShuffle = if (shouldReshuffle || forceShuffle) true else _uiState.value.isShuffleEnabled
         _uiState.update {
             it.copy(
-                playlist = videos,
-                currentIndex = safeIndex,
+                playlist = effectiveVideos,
+                currentIndex = effectiveStartIndex,
                 currentVideo = initialVideo,
                 currentPositionMs = 0L,
                 durationMs = initialVideo.durationMs,
@@ -189,8 +202,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         val currentState = _uiState.value
         controller.setPlaylist(
-            videos = videos,
-            startIndex = safeIndex,
+            videos = effectiveVideos,
+            startIndex = effectiveStartIndex,
             initialSubtitles = emptyMap(),
             repeatModeState = currentState.repeatMode,
             shuffleEnabled = effectiveShuffle,
@@ -487,6 +500,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastLiveSeekTargetMs = -1L
         clearPendingSeek()
         loadedPlaylistKey = null
+        lastConsumedShuffleSessionKey = null
         autoRetriedVideoId = null
         controller.exoPlayer.stop()
         controller.exoPlayer.clearMediaItems()
@@ -516,6 +530,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastLiveSeekElapsedMs = 0L
         lastLiveSeekTargetMs = -1L
         isReleased = true
+        lastConsumedShuffleSessionKey = null
         hudAutoHideJob?.cancel()
         unlockAutoHideJob?.cancel()
         gestureAutoHideJob?.cancel()

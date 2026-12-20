@@ -188,11 +188,10 @@ fun KumoNavHost(
                 onShufflePlayAll = {
                     val allVideos = libraryViewModel.getPlaylistForBucket(ALL_VIDEOS_BUCKET_ID)
                     if (allVideos.isNotEmpty()) {
-                        val randomIndex = kotlin.random.Random.nextInt(allVideos.size)
                         navController.navigate(
                             Routes.player(
                                 bucketId = ALL_VIDEOS_BUCKET_ID,
-                                videoIndex = randomIndex,
+                                videoIndex = 0,
                                 shuffle = true
                             )
                         )
@@ -264,6 +263,7 @@ fun KumoNavHost(
                 isSecureMode = false,
                 resumeCurrent = false,
                 forceShuffle = forceShuffle,
+                sessionKey = backStackEntry.id,
                 isInPipMode = isInPipMode,
                 favoriteIds = libraryState.favoriteIds,
                 onToggleFavorite = libraryViewModel::toggleFavorite

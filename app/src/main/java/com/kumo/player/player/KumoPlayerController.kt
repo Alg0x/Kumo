@@ -13,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.kumo.player.data.model.VideoItem
 
@@ -74,6 +75,9 @@ class KumoPlayerController(context: Context) {
             exoPlayer.stop()
         }
         exoPlayer.setMediaItems(mediaItems, safeIndex, 0L)
+        if (shuffleEnabled) {
+            applyFreshShuffleOrder(mediaItems.size, safeIndex)
+        }
         exoPlayer.shuffleModeEnabled = shuffleEnabled
         applyRepeatMode(repeatModeState)
         setPlaybackSpeed(playbackSpeed)
@@ -127,7 +131,25 @@ class KumoPlayerController(context: Context) {
     }
 
     fun setShuffleEnabled(enabled: Boolean) {
+        if (enabled) {
+            applyFreshShuffleOrder(currentVideos.size, exoPlayer.currentMediaItemIndex)
+        }
         exoPlayer.shuffleModeEnabled = enabled
+    }
+
+    private fun applyFreshShuffleOrder(
+        itemCount: Int,
+        anchorIndex: Int,
+        seed: Long = System.nanoTime()
+    ) {
+        if (itemCount > 1) {
+            val indices = PlaybackUtils.buildAnchoredShuffleIndices(
+                itemCount = itemCount,
+                currentIndex = anchorIndex,
+                seed = seed
+            )
+            exoPlayer.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(indices, seed))
+        }
     }
 
     fun setPlaybackSpeed(speed: Float) {

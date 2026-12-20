@@ -7,6 +7,7 @@ import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.random.Random
 
 enum class RepeatModeState(val label: String) {
     OFF("Sin repetición"),
@@ -246,6 +247,37 @@ object PlaybackUtils {
     }
 
     fun clampBrightness(value: Float): Float = value.coerceIn(0.01f, 1.0f)
+
+    fun buildShuffledPlaylist(
+        videos: List<VideoItem>,
+        seed: Long = System.nanoTime(),
+        avoidFirstVideoId: Long? = null
+    ): List<VideoItem> {
+        if (videos.size <= 1) return videos
+        val random = Random(seed)
+        val shuffled = videos.shuffled(random).toMutableList()
+        if (avoidFirstVideoId != null && shuffled.first().id == avoidFirstVideoId) {
+            val swapIndex = random.nextInt(1, shuffled.size)
+            val first = shuffled[0]
+            shuffled[0] = shuffled[swapIndex]
+            shuffled[swapIndex] = first
+        }
+        return shuffled
+    }
+
+    fun buildAnchoredShuffleIndices(
+        itemCount: Int,
+        currentIndex: Int,
+        seed: Long = System.nanoTime()
+    ): IntArray {
+        if (itemCount <= 0) return IntArray(0)
+        val safeCurrent = currentIndex.coerceIn(0, itemCount - 1)
+        val rest = (0 until itemCount).filter { it != safeCurrent }.shuffled(Random(seed))
+        return IntArray(itemCount).also { arr ->
+            arr[0] = safeCurrent
+            rest.forEachIndexed { i, v -> arr[i + 1] = v }
+        }
+    }
 
     fun groupVideosIntoFolders(videos: List<VideoItem>): List<VideoFolder> {
         return videos

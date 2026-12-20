@@ -76,6 +76,7 @@ fun PlayerScreen(
     isSecureMode: Boolean = false,
     resumeCurrent: Boolean = false,
     forceShuffle: Boolean = false,
+    sessionKey: String? = null,
     isInPipMode: Boolean = false,
     favoriteIds: Set<Long> = emptySet(),
     onToggleFavorite: ((Long) -> Unit)? = null
@@ -106,13 +107,14 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(folderKey, videos, initialIndex, resumeCurrent, forceShuffle) {
+    LaunchedEffect(folderKey, videos, initialIndex, resumeCurrent, forceShuffle, sessionKey) {
         if (!resumeCurrent && videos.isNotEmpty()) {
             viewModel.loadPlaylist(
                 videos = videos,
                 startIndex = initialIndex,
                 folderKey = folderKey,
-                forceShuffle = forceShuffle
+                forceShuffle = forceShuffle,
+                sessionKey = sessionKey
             )
         }
     }

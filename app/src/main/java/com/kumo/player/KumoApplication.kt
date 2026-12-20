@@ -6,11 +6,16 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 class KumoApplication : Application(), ImageLoaderFactory {
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .dispatcher(Dispatchers.IO.limitedParallelism(2))
+            .respectCacheHeaders(false)
             .components {
                 add(VideoFrameDecoder.Factory())
             }

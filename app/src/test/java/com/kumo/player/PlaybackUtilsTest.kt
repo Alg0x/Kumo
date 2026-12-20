@@ -9,6 +9,7 @@ import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.RepeatModeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -268,5 +269,72 @@ class PlaybackUtilsTest {
             "No se pudo reproducir el video. Toca Reintentar o pasa al siguiente.",
             PlaybackUtils.formatPlaybackErrorMessage(PlaybackException.ERROR_CODE_UNSPECIFIED, "   ")
         )
+    }
+
+    @Test
+    fun playbackUtils_buildShuffledPlaylist_preservesElementsAvoidsFirstAndVariesBySeed() {
+        val videos = (1L..20L).map { id ->
+            VideoItem(
+                id = id,
+                title = "Video $id",
+                displayName = "video_$id.mp4",
+                contentUriString = "content://media/external/video/media/$id",
+                durationMs = 10_000L,
+                width = 1920,
+                height = 1080,
+                sizeBytes = 1_000L,
+                bucketId = "b1",
+                bucketName = "Camera",
+                relativePath = "DCIM/Camera/",
+                dataPath = null,
+                dateModified = 1_700_000_000L
+            )
+        }
+
+        val shuffledA = PlaybackUtils.buildShuffledPlaylist(videos, seed = 101L)
+        val shuffledB = PlaybackUtils.buildShuffledPlaylist(videos, seed = 202L)
+
+        assertEquals(videos.map { it.id }.toSet(), shuffledA.map { it.id }.toSet())
+        assertEquals(videos.size, shuffledA.size)
+        assertNotEquals(shuffledA.map { it.id }, shuffledB.map { it.id })
+
+        val forcedFirstId = shuffledA.first().id
+        val avoided = PlaybackUtils.buildShuffledPlaylist(
+            videos = videos,
+            seed = 101L,
+            avoidFirstVideoId = forcedFirstId
+        )
+        assertNotEquals(forcedFirstId, avoided.first().id)
+        assertEquals(videos.map { it.id }.toSet(), avoided.map { it.id }.toSet())
+
+        assertTrue(PlaybackUtils.buildShuffledPlaylist(emptyList(), seed = 1L).isEmpty())
+        val single = listOf(videos.first())
+        assertEquals(single, PlaybackUtils.buildShuffledPlaylist(single, seed = 1L, avoidFirstVideoId = videos.first().id))
+    }
+
+    @Test
+    fun playbackUtils_buildAnchoredShuffleIndices_anchorsCurrentIndexWithoutDuplicates() {
+        val indices = PlaybackUtils.buildAnchoredShuffleIndices(
+            itemCount = 12,
+            currentIndex = 5,
+            seed = 777L
+        )
+        assertEquals(12, indices.size)
+        assertEquals(5, indices[0])
+        assertEquals((0 until 12).toSet(), indices.toSet())
+
+        val single = PlaybackUtils.buildAnchoredShuffleIndices(
+            itemCount = 1,
+            currentIndex = 0,
+            seed = 777L
+        )
+        assertEquals(listOf(0), single.toList())
+
+        val empty = PlaybackUtils.buildAnchoredShuffleIndices(
+            itemCount = 0,
+            currentIndex = 0,
+            seed = 777L
+        )
+        assertEquals(0, empty.size)
     }
 }

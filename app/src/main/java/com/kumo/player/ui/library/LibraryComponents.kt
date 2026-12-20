@@ -1,5 +1,6 @@
 package com.kumo.player.ui.library
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
@@ -95,15 +97,20 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Size
 import com.kumo.player.data.model.BatchOperationProgress
 import com.kumo.player.data.model.VideoFolder
 import com.kumo.player.data.model.VideoItem
@@ -114,6 +121,52 @@ import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.ui.theme.KumoHudScrim
 import com.kumo.player.ui.theme.KumoPlayerTextPrimary
 import kotlin.math.roundToInt
+
+@Composable
+private fun rememberVideoThumbnailRequest(uri: Uri?): ImageRequest {
+    val context = LocalContext.current
+    return remember(context, uri) {
+        ImageRequest.Builder(context)
+            .data(uri)
+            .size(Size(360, 360))
+            .precision(Precision.INEXACT)
+            .crossfade(true)
+            .build()
+    }
+}
+
+@Composable
+private fun KumoThumbnailImage(
+    uri: Uri,
+    contentDescription: String,
+    fallbackIcon: ImageVector,
+    fallbackIconSize: Dp,
+    modifier: Modifier = Modifier
+) {
+    var hasError by remember(uri) { mutableStateOf(false) }
+    val request = rememberVideoThumbnailRequest(uri)
+    if (hasError) {
+        Box(
+            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(fallbackIconSize)
+            )
+        }
+    } else {
+        AsyncImage(
+            model = request,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            onError = { hasError = true },
+            modifier = modifier
+        )
+    }
+}
 
 @Composable
 fun Modifier.pressScale(
@@ -223,10 +276,11 @@ fun GooglePhotosVideoListRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                AsyncImage(
-                    model = video.contentUri,
+                KumoThumbnailImage(
+                    uri = video.contentUri,
                     contentDescription = video.displayName,
-                    contentScale = ContentScale.Crop,
+                    fallbackIcon = Icons.Rounded.Movie,
+                    fallbackIconSize = 26.dp,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -358,10 +412,11 @@ fun GooglePhotosVideoGridCard(
                     }
                 )
         ) {
-            AsyncImage(
-                model = video.contentUri,
+            KumoThumbnailImage(
+                uri = video.contentUri,
                 contentDescription = video.displayName,
-                contentScale = ContentScale.Crop,
+                fallbackIcon = Icons.Rounded.Movie,
+                fallbackIconSize = 28.dp,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
@@ -655,11 +710,13 @@ fun FolderRowCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (folder.thumbnailUri != null) {
-                    AsyncImage(
-                        model = folder.thumbnailUri,
+                val thumbnailUri = folder.thumbnailUri
+                if (thumbnailUri != null) {
+                    KumoThumbnailImage(
+                        uri = thumbnailUri,
                         contentDescription = folder.name,
-                        contentScale = ContentScale.Crop,
+                        fallbackIcon = Icons.Rounded.Folder,
+                        fallbackIconSize = 28.dp,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -725,11 +782,13 @@ fun AlbumGridCard(
                     onClick = onClick
                 )
         ) {
-            if (folder.thumbnailUri != null) {
-                AsyncImage(
-                    model = folder.thumbnailUri,
+            val thumbnailUri = folder.thumbnailUri
+            if (thumbnailUri != null) {
+                KumoThumbnailImage(
+                    uri = thumbnailUri,
                     contentDescription = folder.name,
-                    contentScale = ContentScale.Crop,
+                    fallbackIcon = Icons.Rounded.Folder,
+                    fallbackIconSize = 40.dp,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -809,11 +868,13 @@ fun FolderCompactCard(
                     onClick = onClick
                 )
         ) {
-            if (folder.thumbnailUri != null) {
-                AsyncImage(
-                    model = folder.thumbnailUri,
+            val thumbnailUri = folder.thumbnailUri
+            if (thumbnailUri != null) {
+                KumoThumbnailImage(
+                    uri = thumbnailUri,
                     contentDescription = folder.name,
-                    contentScale = ContentScale.Crop,
+                    fallbackIcon = Icons.Rounded.Folder,
+                    fallbackIconSize = 32.dp,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {

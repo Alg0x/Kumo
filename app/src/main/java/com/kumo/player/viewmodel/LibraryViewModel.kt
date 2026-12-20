@@ -1,7 +1,12 @@
 package com.kumo.player.viewmodel
 
 import android.app.Application
+import android.database.ContentObserver
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kumo.player.data.model.ALL_VIDEOS_BUCKET_ID
@@ -25,7 +30,9 @@ import com.kumo.player.data.repository.MediaFileOperationsRepository
 import com.kumo.player.data.repository.MediaStoreVideoRepository
 import com.kumo.player.data.repository.MoveVideosResult
 import com.kumo.player.data.repository.VaultRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,8 +86,53 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
+    private val mediaObserverUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    } else {
+        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    }
+    private var observerRefreshJob: Job? = null
+    private var refreshJob: Job? = null
+    private val mediaContentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            scheduleObserverRefresh()
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            scheduleObserverRefresh()
+        }
+    }
+
+    init {
+        runCatching {
+            application.contentResolver.registerContentObserver(
+                mediaObserverUri,
+                true,
+                mediaContentObserver
+            )
+        }
+    }
+
+    private fun scheduleObserverRefresh() {
+        observerRefreshJob?.cancel()
+        observerRefreshJob = viewModelScope.launch {
+            delay(600L)
+            refreshVideos()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        observerRefreshJob?.cancel()
+        refreshJob?.cancel()
+        runCatching {
+            getApplication<Application>().contentResolver.unregisterContentObserver(mediaContentObserver)
+        }
+    }
+
     fun refreshVideos() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val foldersDeferred = async { runCatching { repository.getVideoFolders() } }
             val trashDeferred = async { runCatching { fileOpsRepository.loadTrashedVideos().size } }
