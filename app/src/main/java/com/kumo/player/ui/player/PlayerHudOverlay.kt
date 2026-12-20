@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.ScreenLockLandscape
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
@@ -87,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kumo.player.player.OrientationMode
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.PlayerUiState
 import com.kumo.player.player.RepeatModeState
@@ -453,13 +456,17 @@ fun PlayerHudOverlay(
 
                         ExpressivePlayerPillButton(
                             modifier = Modifier.weight(1f),
-                            icon = Icons.Rounded.ScreenRotation,
-                            label = if (uiState.isLandscape) "Vertical" else "Horizontal",
-                            isActive = uiState.isLandscape,
-                            contentDescription = if (uiState.isLandscape) {
-                                "Cambiar a vertical"
-                            } else {
-                                "Cambiar a horizontal"
+                            icon = when (uiState.orientationMode) {
+                                OrientationMode.AUTO -> Icons.Rounded.ScreenRotation
+                                OrientationMode.PORTRAIT -> Icons.Rounded.ScreenLockPortrait
+                                OrientationMode.LANDSCAPE -> Icons.Rounded.ScreenLockLandscape
+                            },
+                            label = uiState.orientationMode.label,
+                            isActive = uiState.orientationMode != OrientationMode.AUTO,
+                            contentDescription = when (uiState.orientationMode) {
+                                OrientationMode.AUTO -> "Orientación automática por sensor"
+                                OrientationMode.PORTRAIT -> "Orientación fijada en vertical"
+                                OrientationMode.LANDSCAPE -> "Orientación fijada en horizontal"
                             },
                             onClick = onToggleOrientation
                         )

@@ -12,10 +12,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import com.kumo.player.data.model.VaultVideoItem
 import com.kumo.player.data.model.VideoItem
+import com.kumo.player.data.preferences.LibraryPreferences
 import com.kumo.player.player.GestureFeedback
 import com.kumo.player.player.GestureFeedbackType
 import com.kumo.player.player.HoldSpeedUtils
 import com.kumo.player.player.KumoPlayerController
+import com.kumo.player.player.OrientationMode
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.PlayerUiState
 import com.kumo.player.player.RepeatModeState
@@ -34,11 +36,14 @@ import kotlinx.coroutines.withContext
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val preferences = LibraryPreferences(application)
     private val controller = KumoPlayerController(application)
     val exoPlayer: Player
         get() = controller.exoPlayer
 
-    private val _uiState = MutableStateFlow(PlayerUiState())
+    private val _uiState = MutableStateFlow(
+        PlayerUiState(orientationMode = preferences.getPlayerOrientationMode())
+    )
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private val _gestureFeedback = MutableStateFlow<GestureFeedback?>(null)
@@ -260,8 +265,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onScrubFinish(positionMs: Long) {
+        finishScrub(positionMs = positionMs, showHudOnFinish = true)
+    }
+
+    fun onHorizontalSeekStart() {
+        onScrubStart()
+    }
+
+    fun onHorizontalSeekChange(targetMs: Long, deltaMs: Long) {
+        onScrubChange(targetMs)
+        val duration = _uiState.value.durationMs
+        val clampedTarget = clampPositionToDuration(targetMs)
+        showGestureFeedback(
+            type = if (deltaMs >= 0L) GestureFeedbackType.SEEK_FORWARD else GestureFeedbackType.SEEK_BACKWARD,
+            label = PlaybackUtils.formatSwipeSeekLabel(deltaMs, clampedTarget),
+            progress = if (duration > 0L) (clampedTarget.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else null
+        )
+    }
+
+    fun onHorizontalSeekFinish(targetMs: Long) {
+        finishScrub(positionMs = targetMs, showHudOnFinish = false)
+    }
+
+    private fun finishScrub(positionMs: Long, showHudOnFinish: Boolean) {
         if (!isUserScrubbing && latestScrubPositionMs == null) {
-            onUserInteraction()
+            if (showHudOnFinish) {
+                onUserInteraction()
+            }
             return
         }
         val targetMs = clampPositionToDuration(latestScrubPositionMs ?: positionMs)
@@ -272,7 +302,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         setPendingSeek(targetMs)
         controller.seekTo(targetMs)
         _uiState.update { it.copy(currentPositionMs = targetMs) }
-        onUserInteraction()
+        if (showHudOnFinish) {
+            onUserInteraction()
+        } else if (_uiState.value.isHudVisible) {
+            scheduleHudAutoHide()
+        }
     }
 
     fun seekBackward10s() {
@@ -448,7 +482,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleOrientation() {
-        _uiState.update { it.copy(isLandscape = !it.isLandscape) }
+        val nextMode = _uiState.value.orientationMode.next()
+        preferences.setPlayerOrientationMode(nextMode)
+        _uiState.update { it.copy(orientationMode = nextMode) }
         onUserInteraction()
     }
 
@@ -509,7 +545,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 repeatMode = state.repeatMode,
                 isShuffleEnabled = state.isShuffleEnabled,
                 playbackSpeed = state.playbackSpeed,
-                subtitlesEnabled = state.subtitlesEnabled
+                subtitlesEnabled = state.subtitlesEnabled,
+                orientationMode = state.orientationMode
             )
         }
     }

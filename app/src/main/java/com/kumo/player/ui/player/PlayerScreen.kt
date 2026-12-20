@@ -140,11 +140,11 @@ fun PlayerScreen(
         )
     }
 
-    // Sync manual orientation (disabled while in PiP)
-    LaunchedEffect(uiState.isLandscape, isInPipMode) {
+    // Sync orientation mode (disabled while in PiP)
+    LaunchedEffect(uiState.orientationMode, isInPipMode) {
         if (!isInPipMode) {
             activity?.let {
-                SystemUiUtils.setManualOrientation(it, uiState.isLandscape)
+                SystemUiUtils.applyOrientationMode(it, uiState.orientationMode)
             }
         }
     }
@@ -245,6 +245,8 @@ fun PlayerScreen(
                     isLocked = uiState.isLocked,
                     isPlaying = uiState.isPlaying,
                     isHoldSpeedActive = uiState.isHoldSpeedActive,
+                    currentPositionMs = uiState.currentPositionMs,
+                    durationMs = uiState.durationMs,
                     activity = activity,
                     audioManager = audioManager,
                     gestureFeedback = gestureFeedback,
@@ -253,6 +255,9 @@ fun PlayerScreen(
                     onDoubleTapRight = viewModel::seekForward10s,
                     onHoldSpeedStart = viewModel::startHoldSpeed,
                     onHoldSpeedEnd = viewModel::endHoldSpeed,
+                    onHorizontalSeekStart = viewModel::onHorizontalSeekStart,
+                    onHorizontalSeekChange = viewModel::onHorizontalSeekChange,
+                    onHorizontalSeekFinish = viewModel::onHorizontalSeekFinish,
                     onBrightnessChanged = viewModel::showBrightnessFeedback,
                     onVolumeChanged = viewModel::showVolumeFeedback
                 )

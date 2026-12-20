@@ -4,6 +4,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import com.kumo.player.data.model.VideoItem
 import com.kumo.player.player.HoldSpeedUtils
+import com.kumo.player.player.OrientationMode
 import com.kumo.player.player.PipUtils
 import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.player.RepeatModeState
@@ -336,5 +337,91 @@ class PlaybackUtilsTest {
             seed = 777L
         )
         assertEquals(0, empty.size)
+    }
+
+    @Test
+    fun playbackUtils_computeHorizontalSwipeSeekTarget_computesClampsAndHandlesBounds() {
+        assertEquals(
+            105_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 60_000L,
+                totalDragPx = 500f,
+                containerWidthPx = 1000f,
+                durationMs = 300_000L
+            )
+        )
+        assertEquals(
+            15_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 60_000L,
+                totalDragPx = -500f,
+                containerWidthPx = 1000f,
+                durationMs = 300_000L
+            )
+        )
+        assertEquals(
+            0L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 10_000L,
+                totalDragPx = -900f,
+                containerWidthPx = 1000f,
+                durationMs = 300_000L
+            )
+        )
+        assertEquals(
+            300_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 280_000L,
+                totalDragPx = 900f,
+                containerWidthPx = 1000f,
+                durationMs = 300_000L
+            )
+        )
+        assertEquals(
+            45_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 15_000L,
+                totalDragPx = 500f,
+                containerWidthPx = 1000f,
+                durationMs = 60_000L
+            )
+        )
+        assertEquals(
+            20_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 20_000L,
+                totalDragPx = 300f,
+                containerWidthPx = 1000f,
+                durationMs = 0L
+            )
+        )
+        assertEquals(
+            20_000L,
+            PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                startPositionMs = 20_000L,
+                totalDragPx = 300f,
+                containerWidthPx = 0f,
+                durationMs = 100_000L
+            )
+        )
+    }
+
+    @Test
+    fun playbackUtils_formatSwipeSeekLabel_formatsPositiveAndNegativeDeltas() {
+        assertEquals(
+            "+00:12 → 02:45",
+            PlaybackUtils.formatSwipeSeekLabel(deltaMs = 12_000L, targetMs = 165_000L)
+        )
+        assertEquals(
+            "-00:08 → 01:10",
+            PlaybackUtils.formatSwipeSeekLabel(deltaMs = -8_000L, targetMs = 70_000L)
+        )
+    }
+
+    @Test
+    fun orientationMode_cyclesThroughAutoPortraitAndLandscape() {
+        assertEquals(OrientationMode.PORTRAIT, OrientationMode.AUTO.next())
+        assertEquals(OrientationMode.LANDSCAPE, OrientationMode.PORTRAIT.next())
+        assertEquals(OrientationMode.AUTO, OrientationMode.LANDSCAPE.next())
     }
 }

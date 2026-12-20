@@ -21,6 +21,18 @@ enum class RepeatModeState(val label: String) {
     }
 }
 
+enum class OrientationMode(val label: String) {
+    AUTO("Auto"),
+    PORTRAIT("Vertical"),
+    LANDSCAPE("Horizontal");
+
+    fun next(): OrientationMode = when (this) {
+        AUTO -> PORTRAIT
+        PORTRAIT -> LANDSCAPE
+        LANDSCAPE -> AUTO
+    }
+}
+
 enum class GestureFeedbackType {
     BRIGHTNESS,
     VOLUME,
@@ -58,7 +70,7 @@ data class PlayerUiState(
     val isHudVisible: Boolean = true,
     val isLocked: Boolean = false,
     val isUnlockButtonVisible: Boolean = false,
-    val isLandscape: Boolean = false,
+    val orientationMode: OrientationMode = OrientationMode.AUTO,
     val isHoldSpeedActive: Boolean = false,
     val errorMessage: String? = null
 )
@@ -209,6 +221,26 @@ object PlaybackUtils {
             else -> fallback?.takeIf { it.isNotBlank() }
                 ?: "No se pudo reproducir el video. Toca Reintentar o pasa al siguiente."
         }
+    }
+
+    fun computeHorizontalSwipeSeekTarget(
+        startPositionMs: Long,
+        totalDragPx: Float,
+        containerWidthPx: Float,
+        durationMs: Long,
+        maxSwipeSeekWindowMs: Long = 90_000L
+    ): Long {
+        if (durationMs <= 0L || containerWidthPx <= 0f) {
+            return startPositionMs.coerceAtLeast(0L)
+        }
+        val effectiveWindow = minOf(maxSwipeSeekWindowMs, durationMs)
+        val deltaMs = ((totalDragPx / containerWidthPx) * effectiveWindow).toLong()
+        return (startPositionMs + deltaMs).coerceIn(0L, durationMs)
+    }
+
+    fun formatSwipeSeekLabel(deltaMs: Long, targetMs: Long): String {
+        val sign = if (deltaMs >= 0L) "+" else "-"
+        return "$sign${formatTime(abs(deltaMs))} → ${formatTime(targetMs)}"
     }
 
     fun formatTime(millis: Long): String {

@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.kumo.player.player.OrientationMode
 import com.kumo.player.player.PlaybackUtils
 import kotlin.math.roundToInt
 
@@ -34,11 +35,11 @@ object SystemUiUtils {
         controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
-    fun setManualOrientation(activity: Activity, landscape: Boolean) {
-        activity.requestedOrientation = if (landscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    fun applyOrientationMode(activity: Activity, mode: OrientationMode) {
+        activity.requestedOrientation = when (mode) {
+            OrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            OrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 

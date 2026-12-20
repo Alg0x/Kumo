@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kumo.player.player.GestureFeedback
 import com.kumo.player.player.GestureFeedbackType
+import com.kumo.player.player.PlaybackUtils
 import com.kumo.player.ui.theme.DarkSurfaceVariant
 import com.kumo.player.ui.theme.KumoHudScrim
 import com.kumo.player.ui.theme.KumoPlayerAccent
@@ -71,6 +73,8 @@ fun GestureOverlay(
     isLocked: Boolean,
     isPlaying: Boolean,
     isHoldSpeedActive: Boolean,
+    currentPositionMs: Long,
+    durationMs: Long,
     activity: Activity?,
     audioManager: AudioManager,
     gestureFeedback: GestureFeedback?,
@@ -79,6 +83,9 @@ fun GestureOverlay(
     onDoubleTapRight: () -> Unit,
     onHoldSpeedStart: () -> Unit,
     onHoldSpeedEnd: () -> Unit,
+    onHorizontalSeekStart: () -> Unit,
+    onHorizontalSeekChange: (targetMs: Long, deltaMs: Long) -> Unit,
+    onHorizontalSeekFinish: (targetMs: Long) -> Unit,
     onBrightnessChanged: (Float) -> Unit,
     onVolumeChanged: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -90,11 +97,16 @@ fun GestureOverlay(
     val currentIsLocked by rememberUpdatedState(isLocked)
     val currentIsPlaying by rememberUpdatedState(isPlaying)
     val currentIsHoldActive by rememberUpdatedState(isHoldSpeedActive)
+    val latestPositionMs by rememberUpdatedState(currentPositionMs)
+    val latestDurationMs by rememberUpdatedState(durationMs)
     val currentOnSingleTap by rememberUpdatedState(onSingleTap)
     val currentOnDoubleTapLeft by rememberUpdatedState(onDoubleTapLeft)
     val currentOnDoubleTapRight by rememberUpdatedState(onDoubleTapRight)
     val currentOnHoldStart by rememberUpdatedState(onHoldSpeedStart)
     val currentOnHoldEnd by rememberUpdatedState(onHoldSpeedEnd)
+    val currentOnHorizontalSeekStart by rememberUpdatedState(onHorizontalSeekStart)
+    val currentOnHorizontalSeekChange by rememberUpdatedState(onHorizontalSeekChange)
+    val currentOnHorizontalSeekFinish by rememberUpdatedState(onHorizontalSeekFinish)
 
     Box(
         modifier = modifier
@@ -191,6 +203,67 @@ fun GestureOverlay(
                     },
                     onDragEnd = { activeSide = null },
                     onDragCancel = { activeSide = null }
+                )
+            }
+            .pointerInput(Unit) {
+                var active = false
+                var startPos = 0L
+                var accumulatedDragPx = 0f
+                var lastTargetMs = 0L
+
+                detectHorizontalDragGestures(
+                    onDragStart = { startOffset ->
+                        val width = size.width.toFloat()
+                        val height = size.height.toFloat()
+                        if (currentIsLocked ||
+                            currentIsHoldActive ||
+                            latestDurationMs <= 0L ||
+                            startOffset.x < edgeMarginPx ||
+                            startOffset.x > width - edgeMarginPx ||
+                            startOffset.y < edgeMarginPx ||
+                            startOffset.y > height - edgeMarginPx
+                        ) {
+                            active = false
+                            return@detectHorizontalDragGestures
+                        }
+                        active = true
+                        startPos = latestPositionMs.coerceIn(0L, latestDurationMs)
+                        accumulatedDragPx = 0f
+                        lastTargetMs = startPos
+                        currentOnHorizontalSeekStart()
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (!active || currentIsLocked || currentIsHoldActive) {
+                            if (active) {
+                                active = false
+                                currentOnHorizontalSeekFinish(lastTargetMs)
+                            }
+                            return@detectHorizontalDragGestures
+                        }
+                        change.consume()
+                        accumulatedDragPx += dragAmount
+                        val targetMs = PlaybackUtils.computeHorizontalSwipeSeekTarget(
+                            startPositionMs = startPos,
+                            totalDragPx = accumulatedDragPx,
+                            containerWidthPx = size.width.toFloat(),
+                            durationMs = latestDurationMs
+                        )
+                        val deltaMs = targetMs - startPos
+                        lastTargetMs = targetMs
+                        currentOnHorizontalSeekChange(targetMs, deltaMs)
+                    },
+                    onDragEnd = {
+                        if (active) {
+                            active = false
+                            currentOnHorizontalSeekFinish(lastTargetMs)
+                        }
+                    },
+                    onDragCancel = {
+                        if (active) {
+                            active = false
+                            currentOnHorizontalSeekFinish(lastTargetMs)
+                        }
+                    }
                 )
             }
     ) {

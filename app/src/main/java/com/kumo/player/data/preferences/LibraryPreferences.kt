@@ -2,6 +2,7 @@ package com.kumo.player.data.preferences
 
 import android.content.Context
 import com.kumo.player.data.model.VideoSortOption
+import com.kumo.player.player.OrientationMode
 
 class LibraryPreferences(context: Context) {
 
@@ -61,6 +62,16 @@ class LibraryPreferences(context: Context) {
         prefs.edit().putStringSet(KEY_FAVORITE_VIDEO_IDS, encoded).apply()
     }
 
+    fun getPlayerOrientationMode(): OrientationMode {
+        val raw = prefs.getString(KEY_PLAYER_ORIENTATION_MODE, OrientationMode.AUTO.name)
+        return runCatching { OrientationMode.valueOf(raw ?: OrientationMode.AUTO.name) }
+            .getOrDefault(OrientationMode.AUTO)
+    }
+
+    fun setPlayerOrientationMode(mode: OrientationMode) {
+        prefs.edit().putString(KEY_PLAYER_ORIENTATION_MODE, mode.name).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "kumo_preferences"
         const val KEY_GRID_COLUMNS = "grid_columns"
@@ -70,6 +81,7 @@ class LibraryPreferences(context: Context) {
         const val KEY_VAULT_BIOMETRIC = "vault_biometric_enabled"
         const val KEY_VAULT_DISCREET = "vault_discreet_mode"
         const val KEY_FAVORITE_VIDEO_IDS = "favorite_video_ids"
+        const val KEY_PLAYER_ORIENTATION_MODE = "player_orientation_mode"
         const val DEFAULT_GRID_COLUMNS = 1
         const val DEFAULT_LIBRARY_GRID_COLUMNS = 2
     }
