@@ -10,8 +10,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -28,8 +30,21 @@ class KumoPlayerController(context: Context) {
         DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
     )
 
+    private val loadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            MIN_BUFFER_MS,
+            MAX_BUFFER_MS,
+            BUFFER_FOR_PLAYBACK_MS,
+            BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+        )
+        .setBackBuffer(BACK_BUFFER_DURATION_MS, true)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
+
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext, renderersFactory)
         .setMediaSourceFactory(mediaSourceFactory)
+        .setLoadControl(loadControl)
+        .setSeekParameters(SeekParameters.CLOSEST_SYNC)
         .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
         .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
         .setHandleAudioBecomingNoisy(true)
@@ -268,5 +283,10 @@ class KumoPlayerController(context: Context) {
     companion object {
         const val SEEK_INCREMENT_MS = 10_000L
         private const val RESTART_THRESHOLD_MS = 3_000L
+        private const val MIN_BUFFER_MS = 15_000
+        private const val MAX_BUFFER_MS = 30_000
+        private const val BUFFER_FOR_PLAYBACK_MS = 250
+        private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 500
+        private const val BACK_BUFFER_DURATION_MS = 5_000
     }
 }

@@ -142,7 +142,7 @@ object PlaybackUtils {
     val SUPPORTED_SPEEDS: List<Float> = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
     const val PENDING_SEEK_CONVERGENCE_TOLERANCE_MS = 1_500L
     const val PENDING_SEEK_TIMEOUT_MS = 750L
-    const val LIVE_SCRUB_THROTTLE_MS = 140L
+    const val LIVE_SCRUB_THROTTLE_MS = 100L
     const val LIVE_SCRUB_MIN_DELTA_MS = 250L
 
     fun shouldEmitLiveSeek(

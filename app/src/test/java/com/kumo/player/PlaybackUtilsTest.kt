@@ -213,7 +213,7 @@ class PlaybackUtilsTest {
         )
         assertFalse(
             PlaybackUtils.shouldEmitLiveSeek(
-                nowElapsedMs = 1_100L,
+                nowElapsedMs = 1_090L,
                 lastEmitElapsedMs = 1_000L,
                 targetMs = 6_000L,
                 lastSeekTargetMs = 5_000L
@@ -229,7 +229,7 @@ class PlaybackUtilsTest {
         )
         assertTrue(
             PlaybackUtils.shouldEmitLiveSeek(
-                nowElapsedMs = 1_140L,
+                nowElapsedMs = 1_100L,
                 lastEmitElapsedMs = 1_000L,
                 targetMs = 5_250L,
                 lastSeekTargetMs = 5_000L
