@@ -15,7 +15,7 @@ Zero ads, zero trackers, zero subscriptions, and zero proprietary bloat.
 
 ## Download APK
 
-- **Direct download (`v1.6.3`):** [Kumo-v1.6.3.apk](https://github.com/Alg0x/Kumo/releases/download/v1.6.3/Kumo-v1.6.3.apk)
+- **Direct download (`v1.6.4`):** [Kumo-v1.6.4.apk](https://github.com/Alg0x/Kumo/releases/download/v1.6.4/Kumo-v1.6.4.apk)
 - **All releases:** [GitHub Releases](https://github.com/Alg0x/Kumo/releases/latest)
 
 ---

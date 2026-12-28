@@ -424,4 +424,14 @@ class PlaybackUtilsTest {
         assertEquals(OrientationMode.LANDSCAPE, OrientationMode.PORTRAIT.next())
         assertEquals(OrientationMode.AUTO, OrientationMode.LANDSCAPE.next())
     }
+
+    @Test
+    fun playbackUtils_clampLiveScrubPosition_preventsEndOfVideoJumpAndHandlesBounds() {
+        assertEquals(9_500L, PlaybackUtils.clampLiveScrubPosition(10_000L, 10_000L))
+        assertEquals(4_000L, PlaybackUtils.clampLiveScrubPosition(4_000L, 10_000L))
+        assertEquals(0L, PlaybackUtils.clampLiveScrubPosition(-100L, 10_000L))
+        assertEquals(0L, PlaybackUtils.clampLiveScrubPosition(250L, 300L))
+        assertEquals(0L, PlaybackUtils.clampLiveScrubPosition(500L, 0L))
+        assertEquals(0L, PlaybackUtils.clampLiveScrubPosition(500L, -100L))
+    }
 }

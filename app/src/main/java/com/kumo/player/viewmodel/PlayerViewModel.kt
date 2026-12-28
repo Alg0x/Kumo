@@ -110,8 +110,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             autoRetriedVideoId = null
             clearPendingSeek()
+            controller.setFastSeekMode(false)
             isUserScrubbing = false
             latestScrubPositionMs = null
+            lastLiveSeekElapsedMs = 0L
+            lastLiveSeekTargetMs = -1L
             syncCurrentVideoFromPlayer()
             _uiState.update { it.copy(errorMessage = null) }
             _uiState.value.currentVideo?.let { video ->
@@ -124,6 +127,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            controller.setFastSeekMode(false)
             endHoldSpeed()
             clearPendingSeek()
             isUserScrubbing = false
@@ -188,8 +192,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         autoRetriedVideoId = null
         clearPendingSeek()
+        controller.setFastSeekMode(false)
         isUserScrubbing = false
         latestScrubPositionMs = null
+        lastLiveSeekElapsedMs = 0L
+        lastLiveSeekTargetMs = -1L
         val initialVideo = effectiveVideos[effectiveStartIndex]
         val effectiveShuffle = if (shouldReshuffle || forceShuffle) true else _uiState.value.isShuffleEnabled
         _uiState.update {
@@ -248,6 +255,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             lastLiveSeekElapsedMs = 0L
             lastLiveSeekTargetMs = -1L
             clearPendingSeek()
+            controller.setFastSeekMode(true)
         }
         hudAutoHideJob?.cancel()
     }
@@ -260,7 +268,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (PlaybackUtils.shouldEmitLiveSeek(now, lastLiveSeekElapsedMs, clamped, lastLiveSeekTargetMs)) {
             lastLiveSeekElapsedMs = now
             lastLiveSeekTargetMs = clamped
-            controller.seekTo(clamped)
+            val safeLiveTarget = PlaybackUtils.clampLiveScrubPosition(clamped, _uiState.value.durationMs)
+            controller.seekTo(safeLiveTarget)
         }
     }
 
@@ -288,6 +297,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun finishScrub(positionMs: Long, showHudOnFinish: Boolean) {
+        controller.setFastSeekMode(false)
         if (!isUserScrubbing && latestScrubPositionMs == null) {
             if (showHudOnFinish) {
                 onUserInteraction()
@@ -507,6 +517,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onHostPause() {
+        controller.setFastSeekMode(false)
         isUserScrubbing = false
         latestScrubPositionMs = null
         lastLiveSeekElapsedMs = 0L
@@ -516,6 +527,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onEnterPipMode() {
+        controller.setFastSeekMode(false)
         isUserScrubbing = false
         latestScrubPositionMs = null
         lastLiveSeekElapsedMs = 0L
@@ -524,6 +536,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun stopAndDismiss() {
+        controller.setFastSeekMode(false)
         hudAutoHideJob?.cancel()
         unlockAutoHideJob?.cancel()
         gestureAutoHideJob?.cancel()

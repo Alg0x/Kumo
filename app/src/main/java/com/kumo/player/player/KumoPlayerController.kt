@@ -44,7 +44,7 @@ class KumoPlayerController(context: Context) {
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext, renderersFactory)
         .setMediaSourceFactory(mediaSourceFactory)
         .setLoadControl(loadControl)
-        .setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        .setSeekParameters(SeekParameters.EXACT)
         .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
         .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
         .setHandleAudioBecomingNoisy(true)
@@ -208,6 +208,12 @@ class KumoPlayerController(context: Context) {
 
     fun seekTo(positionMs: Long) {
         exoPlayer.seekTo(positionMs.coerceAtLeast(0L))
+    }
+
+    fun setFastSeekMode(enabled: Boolean) {
+        exoPlayer.setSeekParameters(
+            if (enabled) SeekParameters.CLOSEST_SYNC else SeekParameters.EXACT
+        )
     }
 
     fun seekForward10s() {

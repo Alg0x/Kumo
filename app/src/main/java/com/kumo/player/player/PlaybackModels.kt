@@ -144,6 +144,13 @@ object PlaybackUtils {
     const val PENDING_SEEK_TIMEOUT_MS = 750L
     const val LIVE_SCRUB_THROTTLE_MS = 100L
     const val LIVE_SCRUB_MIN_DELTA_MS = 250L
+    const val LIVE_SCRUB_END_MARGIN_MS = 500L
+
+    fun clampLiveScrubPosition(targetMs: Long, durationMs: Long): Long {
+        if (durationMs <= 0L) return 0L
+        val maxLiveMs = (durationMs - LIVE_SCRUB_END_MARGIN_MS).coerceAtLeast(0L)
+        return targetMs.coerceIn(0L, maxLiveMs)
+    }
 
     fun shouldEmitLiveSeek(
         nowElapsedMs: Long,
